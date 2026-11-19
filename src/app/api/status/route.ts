@@ -1,0 +1,2 @@
+import { NextResponse } from 'next/server';
+export async function GET(){return NextResponse.json({market:!!process.env.MARKET_API_KEY,ai:!!process.env.AI_API_KEY&&['BULL','BEAR','JUDGE'].every(r=>!!process.env[`AI_MODEL_${r}`]),analysisAccess:!!process.env.ANALYSIS_ACCESS_TOKEN,database:!!process.env.DATABASE_URL,storage:process.env.DATABASE_URL?'PostgreSQL configured':process.env.NODE_ENV==='production'?'Not configured':'Local development files',registry:!!process.env.NEXT_PUBLIC_REGISTRY_ADDRESS,mode:'real-providers-only'}, {headers:{'Cache-Control':'no-store'}});}

@@ -1,0 +1,12 @@
+import { afterEach,it,expect,vi } from 'vitest';
+import { debate } from '../src/lib/ai';
+import type { Market } from '../src/lib/types';
+const market:Market={symbol:'TEST',name:'TEST',currency:'USD',exchange:'TEST FIXTURE',kind:'equity',provider:'TEST ONLY',sourceUrl:'https://example.com',fetchedAt:'2026-01-01T00:00:00Z',asOf:'2025-12-31',bars:[{date:'2025-12-30',open:10,high:11,low:9,close:10,volume:100},{date:'2025-12-31',open:10,high:12,low:9,close:11,volume:100}]};
+afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
+it('orchestrates separate bull/bear calls before judge with grounded outputs (mock transport)',async()=>{
+ for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
+ const calls:Record<string,unknown>[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{const body=JSON.parse(init.body);calls.push(body);const judge=body.messages[0].content.includes("judge analyst");return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({thesis:'This is test-only output.',claims:[{text:'This is a test fixture.',evidenceIds:['E1']}],limitations:['No real AI call in this test.'],confidence:10,...(judge?{verdict:'insufficient-evidence'}:{})})}}]});}));
+ const report=await debate(market);expect(calls).toHaveLength(3);expect(report.judge.verdict).toBe('insufficient-evidence');const third=calls[2] as {messages:{content:string}[]};expect(JSON.parse(third.messages[1].content).debates).toHaveProperty('bull');expect(JSON.parse(third.messages[1].content).debates).toHaveProperty('bear');
+});
+it('fails closed without AI configuration',async()=>{vi.stubEnv('AI_API_KEY','');await expect(debate(market)).rejects.toThrow('SETUP');});
