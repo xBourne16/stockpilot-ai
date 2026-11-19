@@ -10,3 +10,9 @@ it('orchestrates separate bull/bear calls before judge with grounded outputs (mo
  const report=await debate(market);expect(calls).toHaveLength(3);expect(report.judge.verdict).toBe('insufficient-evidence');const third=calls[2] as {messages:{content:string}[]};expect(JSON.parse(third.messages[1].content).debates).toHaveProperty('bull');expect(JSON.parse(third.messages[1].content).debates).toHaveProperty('bear');
 });
 it('fails closed without AI configuration',async()=>{vi.stubEnv('AI_API_KEY','');await expect(debate(market)).rejects.toThrow('SETUP');});
+it.each(['http','truncated','malformed','citation','schema'])('rejects %s provider output without proceeding to Judge',async(mode)=>{
+ for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
+ const output={thesis:'Test-only thesis.',claims:[{text:'Test-only claim.',evidenceIds:[mode==='citation'?'INVENTED':'E1']}],limitations:['Test only.'],confidence:mode==='schema'?101:10};
+ const transport=vi.fn(async()=>mode==='http'?new Response('{}',{status:429}):Response.json({choices:[{finish_reason:mode==='truncated'?'length':'stop',message:{content:mode==='malformed'?'not JSON':JSON.stringify(output)}}]}));
+ vi.stubGlobal('fetch',transport);await expect(debate(market)).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(2);
+});

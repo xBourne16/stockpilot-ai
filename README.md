@@ -7,7 +7,7 @@ An equity research terminal with separate Bull, Bear, and Judge AI calls, eviden
 ## Current verified state — 19 November 2026
 
 - Next.js production build and TypeScript compilation passed after the Wagmi 3 upgrade.
-- 22 unit tests passed: accounting, backtest timing and costs, CSV validation, report hashing, citation validation, and AI orchestration using a mocked transport.
+- 34 unit tests passed: accounting, backtest timing and costs, CSV validation, report hashing, citation validation, AI success/failure orchestration using a mocked transport, session behavior, origin/token checks, and concurrency limits.
 - Solidity 0.8.28 compiled and ran on a local EVM. Deployment, bytecode presence, registration events, timestamps, duplicate/zero-hash rejection, and publisher isolation passed. The test harness was corrected to supply sufficient deployment gas.
 - Desktop interface was opened locally. Broader browser acceptance checks are pending.
 - No live AI generation, licensed market retrieval, PostgreSQL connection, or public Base Sepolia transaction has been verified. No public deployment or competition submission has been made.

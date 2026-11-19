@@ -5,7 +5,7 @@
 | Check | Result |
 | --- | --- |
 | Production build after Wagmi 3.7.11 update | Passed |
-| Unit tests | 22 passed across 3 files |
+| Unit tests | 34 passed across 4 files after backup follow-up fixes |
 | Solidity compiler | solc 0.8.28 passed |
 | Local EVM integration | Passed after explicit deployment gas fix |
 | Foundry execution | Not run; forge not installed |
@@ -35,3 +35,9 @@
 5. With owner-provided credentials, record a real full analysis and independently verify a Base Sepolia commitment.
 
 Tests use explicit synthetic fixtures only as test inputs. They are not real market data, real AI completions, users, or public-chain activity.
+
+## Backup follow-up
+
+The original checkpoint `cb976cb856f7d6e6be072d88ecc0f9f71d5282d6` was pushed to the private repository `https://github.com/xBourne16/stockpilot-ai`; the remote SHA was verified. The original source ZIP was retained without modification (SHA-256 `84e7d86077ed5c840b0f08c1f6eeca15fa804504e536450175a99e533e31a6a4`).
+
+Follow-up tests exposed and fixed three boundary issues: blank CSV cells/duplicate headers, non-finite backtest costs, and unrelated API responses setting report session cookies. New tests verify AI HTTP errors, truncated output, malformed JSON, invented citations, and invalid schemas all fail without invoking Judge. Unit tests (34), local EVM tests, and production build passed again. Live provider, PostgreSQL, public-chain, lint configuration, dependency advisory cleanup, and full browser acceptance remain pending.

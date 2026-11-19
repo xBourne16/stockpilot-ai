@@ -20,7 +20,7 @@ export function ledger(trades: Trade[]): Account {
   return result;
 }
 export function backtest(bars: Bar[], fast=10, slow=30, feeBps=10, strategy: 'sma'|'hold'='sma') {
-  if(!Number.isInteger(fast)||!Number.isInteger(slow)||fast<2||slow<=fast||slow>200||bars.length<slow+2||feeBps<0||feeBps>100) throw new Error('Use at least slow-window + 2 bars; 2 ≤ fast < slow ≤ 200');
+  if(!Number.isInteger(fast)||!Number.isInteger(slow)||fast<2||slow<=fast||slow>200||bars.length<slow+2||!Number.isFinite(feeBps)||feeBps<0||feeBps>100||!['sma','hold'].includes(strategy)) throw new Error('Use at least slow-window + 2 bars; 2 ≤ fast < slow ≤ 200');
   for(let i=0;i<bars.length;i++) if(!Number.isFinite(bars[i].close)||bars[i].close<=0||!Number.isFinite(bars[i].open)||bars[i].open<=0||(i>0&&bars[i].date<=bars[i-1].date)) throw new Error('Invalid or unordered price history');
   let cash=10000, shares=0, peak=10000, maxDrawdown=0, trades=0;
   const curve: {date:string;value:number}[]=[]; const returns:number[]=[];
