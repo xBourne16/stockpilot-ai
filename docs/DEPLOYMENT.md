@@ -31,3 +31,6 @@ Connect an injected wallet, create a real report, register it, wait for the rece
 - Wallet chain switching, declined signature, reverted transaction, and successful confirmation are exercised.
 - Responsive UI and keyboard navigation reviewed.
 - Privacy, data licensing, and project eligibility reviewed by the owner.
+
+## Low-cost MVP release
+See [RELEASE-MVP.md](RELEASE-MVP.md) and the repository-root render.yaml. npm start now copies standalone static assets automatically; STOCKPILOT_HOST controls the binding. The Blueprint is prepared but has not been deployed.

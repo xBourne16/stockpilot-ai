@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: stockpilot-ai
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run db:migrate && npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: 24.15.0
+      - key: STOCKPILOT_HOST
+        value: 0.0.0.0
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
+      - key: ANALYSIS_ACCESS_TOKEN
+        generateValue: true

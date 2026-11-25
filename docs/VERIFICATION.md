@@ -1,3 +1,7 @@
+# Current status
+
+The [25 November MVP release notes](RELEASE-MVP.md) supersede the historical checkpoints below. Live integrations and browser acceptance limitations are explicitly recorded there.
+
 # Verification and unfinished work
 
 ## Checkpoint: 19 November 2026

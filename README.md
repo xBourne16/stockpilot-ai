@@ -4,14 +4,9 @@
 
 An equity research terminal with separate Bull, Bear, and Judge AI calls, evidence-linked reports, paper portfolio accounting, daily-history backtesting, and a report commitment contract targeting Base Sepolia. No real-money trading.
 
-## Current verified state — 19 November 2026
+## Current checkpoint — 25 November 2026
 
-- Next.js production build and TypeScript compilation passed after the Wagmi 3 upgrade.
-- 34 unit tests passed: accounting, backtest timing and costs, CSV validation, report hashing, citation validation, AI success/failure orchestration using a mocked transport, session behavior, origin/token checks, and concurrency limits.
-- Solidity 0.8.28 compiled and ran on a local EVM. Deployment, bytecode presence, registration events, timestamps, duplicate/zero-hash rejection, and publisher isolation passed. The test harness was corrected to supply sufficient deployment gas.
-- Desktop interface was opened locally. Broader browser acceptance checks are pending.
-- No live AI generation, licensed market retrieval, PostgreSQL connection, or public Base Sepolia transaction has been verified. No public deployment or competition submission has been made.
-- There are no fabricated market prices or AI reports in the application. Test fixtures are confined to tests. CSV imports are explicitly user-provided and unverified.
+See [MVP release notes](docs/RELEASE-MVP.md) for current verified results, low-cost hosting, limitations and the demo script. Earlier 55 tests and 3 Foundry tests passed; the additional CSV-to-portfolio/strategy test passed separately. Latest lint and production build passed. Scripted demo is explicitly labeled and isolated from live AI reports. No public deployment or live provider/testnet success is claimed.
 
 See [verification notes](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md), [deployment](docs/DEPLOYMENT.md), and [competition preparation](docs/COMPETITION.md).
 
@@ -56,7 +51,7 @@ npm run typecheck
 npm run build
 ```
 
-Foundry tests are also included: from `contracts/`, run `forge test`. Foundry was not installed on the initial workstation; the alternative local EVM test uses the same Solidity source. Dependency advisory cleanup and an explicit lint configuration remain tracked in verification notes.
+Foundry tests are also included: from `contracts/`, run `forge test`. Foundry 1.7.1 passed all 3 contract tests using Solidity 0.8.39. The alternative local Anvil test uses the same contract. ESLint is configured; see the dated security and verification results in the release notes.
 
 ## Important boundaries
 
