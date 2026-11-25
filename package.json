@@ -1,1 +1,61 @@
-{"name":"stockpilot-ai","version":"1.0.0","private":true,"scripts":{"dev":"next dev --hostname 127.0.0.1","build":"prisma generate && next build","start":"next start --hostname 0.0.0.0","typecheck":"tsc --noEmit","test":"vitest run","db:migrate":"prisma migrate deploy","db:generate":"prisma generate","contract:test":"node scripts/test-contract.mjs"},"dependencies":{"@prisma/client":"^6.19.0","@radix-ui/react-slot":"^1.2.0","@tanstack/react-query":"^5.90.0","class-variance-authority":"^0.7.1","clsx":"^2.1.1","framer-motion":"^12.23.0","lucide-react":"^0.468.0","next":"16.4.6","react":"^19.2.0","react-dom":"^19.2.0","tailwind-merge":"^3.3.0","viem":"^2.38.0","wagmi":"^3.7.11","zod":"^4.0.0"},"devDependencies":{"@tailwindcss/postcss":"^4.1.0","@types/node":"^24.0.0","@types/react":"^19.2.0","@types/react-dom":"^19.2.0","ganache":"^7.9.2","prisma":"^6.19.0","solc":"0.8.28","tailwindcss":"^4.1.0","typescript":"^5.9.0","vitest":"^3.2.0"}}
+{
+  "name": "stockpilot-ai",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "prisma generate && next build",
+    "start": "node scripts/start.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "contract:test": "node scripts/test-contract.mjs",
+    "lint": "eslint src tests scripts",
+    "verify:report": "node scripts/verify-report.mjs",
+    "check:db": "node scripts/check-db.mjs",
+    "check:live": "node scripts/check-live.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "@radix-ui/react-slot": "^1.2.0",
+    "@tanstack/react-query": "^5.90.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.23.0",
+    "lucide-react": "^0.468.0",
+    "next": "16.4.6",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwind-merge": "^3.3.0",
+    "viem": "^2.38.0",
+    "wagmi": "^3.7.11",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^10.15.0",
+    "prisma": "^6.19.0",
+    "solc": "0.8.39",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "5.1.1"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.2",
+    "tmp": "^0.2.7",
+    "effect": "^3.22.5"
+  },
+  "optionalDependencies": {
+    "@foundry-rs/anvil-darwin-amd64": "1.7.1",
+    "@foundry-rs/anvil-darwin-arm64": "1.7.1",
+    "@foundry-rs/anvil-linux-amd64": "1.7.1",
+    "@foundry-rs/anvil-linux-arm64": "1.7.1",
+    "@foundry-rs/anvil-win32-amd64": "1.7.1"
+  }
+}

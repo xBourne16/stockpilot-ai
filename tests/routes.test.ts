@@ -1,0 +1,17 @@
+import { afterEach,beforeEach,expect,it,vi } from 'vitest';
+import { NextRequest } from 'next/server';
+const mocks=vi.hoisted(()=>({market:vi.fn(),tokens:vi.fn(),debate:vi.fn(),save:vi.fn(),list:vi.fn()}));
+vi.mock('../src/lib/market',async()=>{const actual=await vi.importActual<typeof import('../src/lib/market')>('../src/lib/market');return {...actual,getMarket:mocks.market,getTokens:mocks.tokens};});
+vi.mock('../src/lib/ai',()=>({debate:mocks.debate}));
+vi.mock('../src/lib/store',()=>({saveReport:mocks.save,listReports:mocks.list}));
+import { GET,POST } from '../src/app/api/reports/route';
+beforeEach(()=>{vi.clearAllMocks();vi.stubEnv('APP_ORIGIN','https://example.com');vi.stubEnv('ANALYSIS_ACCESS_TOKEN','test-only');vi.stubEnv('NODE_ENV','test');mocks.market.mockResolvedValue({symbol:'TEST',asOf:new Date(Date.now()-86400000).toISOString().slice(0,10)});mocks.debate.mockResolvedValue({id:'fixture-only'});mocks.save.mockResolvedValue({report:{id:'fixture-only'},hash:'fixture-only'});mocks.list.mockResolvedValue([]);});
+afterEach(()=>vi.unstubAllEnvs());
+function req(body:unknown={symbol:'TEST'},headers:Record<string,string>={}){return new NextRequest('https://example.com/api/reports',{method:'POST',headers:{origin:'https://example.com','x-analysis-token':'test-only','content-type':'application/json',...headers},body:JSON.stringify(body)});}
+it('returns a report and persists under the identity returned in its cookie',async()=>{const res=await POST(req());expect(res.status).toBe(200);const cookie=res.cookies.get('stockpilot-session')!.value;const {identity}=await import('../src/lib/http');const owner=identity(new NextRequest('https://example.com',{headers:{cookie:`stockpilot-session=${cookie}`}})).owner;expect(mocks.save).toHaveBeenCalledWith(owner,{id:'fixture-only'});});
+it('rejects unauthenticated generation before any provider call',async()=>{const res=await POST(req(undefined,{'x-analysis-token':'wrong'}));expect(res.status).toBe(400);expect(mocks.market).not.toHaveBeenCalled();expect(mocks.debate).not.toHaveBeenCalled();});
+it('fails before spending AI credits when production storage is unconfigured',async()=>{vi.stubEnv('NODE_ENV','production');vi.stubEnv('DATABASE_URL','');expect((await POST(req())).status).toBe(503);expect(mocks.market).not.toHaveBeenCalled();});
+it('does not persist partial or failed AI output',async()=>{mocks.debate.mockRejectedValue(new Error('AI provider failed'));expect((await POST(req())).status).toBe(400);expect(mocks.save).not.toHaveBeenCalled();});
+it('rejects stale evidence',async()=>{mocks.market.mockResolvedValue({symbol:'TEST',asOf:'2000-01-01'});expect((await POST(req())).status).toBe(400);expect(mocks.debate).not.toHaveBeenCalled();});
+it('rejects a mismatched token underlying',async()=>{mocks.tokens.mockResolvedValue({tokens:[{contract_address:'0x'+'1'.repeat(40),symbol:'OTHERc'}]});expect((await POST(req({symbol:'TEST',tokenAddress:'0x'+'1'.repeat(40)}))).status).toBe(400);expect(mocks.debate).not.toHaveBeenCalled();});
+it('GET uses the same private owner as its session cookie',async()=>{const res=await GET(new NextRequest('https://example.com/api/reports'));const session=res.cookies.get('stockpilot-session')!.value;const {identity}=await import('../src/lib/http');expect(mocks.list).toHaveBeenCalledWith(identity(new NextRequest('https://example.com',{headers:{cookie:`stockpilot-session=${session}`}})).owner);expect(res.headers.get('set-cookie')).toContain('HttpOnly');expect(res.headers.get('set-cookie')).toContain('SameSite=strict');});

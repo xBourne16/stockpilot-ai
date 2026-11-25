@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+const require=createRequire(import.meta.url);
+require('@next/env').loadEnvConfig(process.cwd());
+const standalone=path.resolve('.next/standalone');
+if(!fs.existsSync(path.join(standalone,'server.js')))throw new Error('Run npm run build before npm start');
+fs.cpSync('.next/static',path.join(standalone,'.next/static'),{recursive:true});
+if(fs.existsSync('public'))fs.cpSync('public',path.join(standalone,'public'),{recursive:true});
+const child=spawn(process.execPath,[path.join(standalone,'server.js')],{stdio:'inherit',windowsHide:true,env:{...process.env,HOSTNAME:process.env.STOCKPILOT_HOST||'127.0.0.1',PORT:process.env.PORT||'3100'}});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>child.kill(signal));
+child.on('exit',code=>{process.exitCode=code??0;});

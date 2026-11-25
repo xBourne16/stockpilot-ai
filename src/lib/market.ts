@@ -2,7 +2,11 @@ import { z } from 'zod';
 import type { Market, Evidence, TokenRecord } from './types';
 export const symbolSchema = z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9.-]{0,14}$/);
 const price=z.coerce.number().finite().positive();
-const barSchema=z.object({datetime:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),open:price,high:price,low:price,close:price,volume:z.coerce.number().finite().nonnegative().default(0)});
+const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'Invalid calendar date');
+const volume=z.union([z.number(),z.string().trim().min(1)]).transform(Number).pipe(z.number().finite().nonnegative());
+const barSchema=z.object({datetime:day,open:price,high:price,low:price,close:price,volume});
+const tokenNumber=z.union([z.number().finite().nonnegative(),z.string().regex(/^\d+(\.\d+)?$/)]).transform(String);
+const tokenSchema=z.object({contract_address:z.string().regex(/^0x[a-fA-F0-9]{40}$/),symbol:z.string().min(1).max(30),name:z.string().min(1).max(200),description:z.string().max(4000).optional(),multiplier:tokenNumber.optional(),nav_price:tokenNumber.optional(),nav_price_updated_at:z.iso.datetime().optional(),isin:z.string().max(32).optional()});
 const cache=new Map<string,{expires:number;data:Market}>();
 export async function getMarket(raw:string):Promise<Market> {
  const symbol=symbolSchema.parse(raw); const cached=cache.get(symbol); if(cached&&cached.expires>Date.now()) return cached.data;
@@ -32,14 +36,15 @@ export function evidenceFor(m:Market):Evidence[] {
  ];
 }
 export async function getTokens():Promise<{tokens:TokenRecord[];fetchedAt:string}> {
- const tokens:TokenRecord[]=[];let page='';
+ const tokens:TokenRecord[]=[];let page='';const seenPages=new Set<string>();const seenTokens=new Set<string>();
  for(let i=0;i<10;i++) {
   const url=new URL('https://api.coinbase.com/v1/tokenized-stocks');url.searchParams.set('page_size','500');if(page) url.searchParams.set('page_token',page);
   const res=await fetch(url,{signal:AbortSignal.timeout(15000),next:{revalidate:300}}); if(!res.ok) throw new Error('Coinbase token reference service unavailable');
   const data=await res.json(); const rows=data.tokenized_stocks ?? data.tokens;
   if(!Array.isArray(rows)) throw new Error('Unexpected token reference schema; no records displayed');
-  for(const row of rows) tokens.push(z.object({contract_address:z.string().regex(/^0x[a-fA-F0-9]{40}$/),symbol:z.string(),name:z.string()}).passthrough().parse(row) as TokenRecord);
-  page=data.next_page_token??'';if(!page) return {tokens,fetchedAt:new Date().toISOString()};
+  for(const row of rows){const token=tokenSchema.parse(row);const address=token.contract_address.toLowerCase();if(seenTokens.has(address))throw new Error('Token reference catalog contains duplicate contracts');seenTokens.add(address);tokens.push(token);}
+  page=z.string().max(4096).parse(data.next_page_token??'');if(!page) return {tokens,fetchedAt:new Date().toISOString()};
+  if(seenPages.has(page))throw new Error('Token reference pagination repeated a cursor');seenPages.add(page);
  }
  throw new Error('Token catalog exceeded pagination safety limit');
 }
