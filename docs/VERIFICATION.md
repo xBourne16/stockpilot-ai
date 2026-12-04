@@ -1,3 +1,5 @@
+> Current release: [5 December verification and deployment notes](FINAL-RELEASE.md). Historical statements below may be superseded.
+
 # Current status
 
 The [25 November MVP release notes](RELEASE-MVP.md) supersede the historical checkpoints below. Live integrations and browser acceptance limitations are explicitly recorded there.

@@ -1,3 +1,5 @@
+> Current release: [5 December verification and deployment notes](FINAL-RELEASE.md). Historical statements below may be superseded.
+
 # MVP teslim notu — 25 Kasım 2026
 
 ## Doğrulanmış durum

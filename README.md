@@ -4,9 +4,25 @@
 
 An equity research terminal with separate Bull, Bear, and Judge AI calls, evidence-linked reports, paper portfolio accounting, daily-history backtesting, and a report commitment contract targeting Base Sepolia. No real-money trading.
 
-## Current checkpoint — 25 November 2026
+## Competition release — 5 December 2026
 
-See [MVP release notes](docs/RELEASE-MVP.md) for current verified results, low-cost hosting, limitations and the demo script. Earlier 55 tests and 3 Foundry tests passed; the additional CSV-to-portfolio/strategy test passed separately. Latest lint and production build passed. Scripted demo is explicitly labeled and isolated from live AI reports. No public deployment or live provider/testnet success is claimed.
+[Live demo](https://stockpilot-ai-ewc9.onrender.com/) · [Verified release and deployment notes](docs/FINAL-RELEASE.md) · [English video script](docs/DEMO-SCRIPT-EN.md)
+
+- Auto-loading equity history with dated PostgreSQL fallback snapshots; no invented prices.
+- Opt-in visitor AI access: two attempts per session and six shared attempts per UTC day, enforced atomically in PostgreSQL.
+- Independent Bull/Bear calls followed by Judge; cited evidence and explicit risk/limitation sections.
+- Coinbase token reference catalog, NAV timestamps and Base mainnet explorer links; token values remain separate from underlying equity prices.
+- Paper portfolio, next-open SMA backtesting, exported reports and Base Sepolia commitments.
+
+Architecture: Next.js/React UI → server-only provider adapters → validated evidence → Bull/Bear → Judge → canonical Keccak-256 → Prisma/PostgreSQL → optional wallet registration. API secrets never enter the browser. The scripted demo is explicitly labeled and never represented as a real model response.
+
+### Existing onchain deployment
+
+Base Sepolia (84532): [ReportRegistry 0x1D7D912BD093432dfB32F171a03dCD26645fA10F](https://sepolia.basescan.org/address/0x1D7D912BD093432dfB32F171a03dCD26645fA10F).
+[Deployment receipt](https://base-sepolia.blockscout.com/tx/0xe38bb6c9a23045c25d821693c3603af746280cf1d90a4b7346faa4f84aa4e9fc) · [Successful report registration](https://sepolia.basescan.org/tx/0xcf97720df00e45291e104763183b676d8cd57e123381d44e3e4712da612fef61).
+Both receipts and registry state were independently read on 4 December. The contract is unchanged. This proves registration, not financial accuracy. The original registered report JSON was not independently inspected.
+
+The live application's market/catalog endpoints and paper buy/sell/backtest flows were verified. The new visitor access and automatic-load release requires the Render migration/deployment steps in the release notes; do not infer rollout from this README alone. The owner has tested real report registration. A fresh live three-agent generation remains a post-rollout check.
 
 See [verification notes](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md), [deployment](docs/DEPLOYMENT.md), and [competition preparation](docs/COMPETITION.md).
 

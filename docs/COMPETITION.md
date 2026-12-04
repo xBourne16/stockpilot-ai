@@ -1,3 +1,5 @@
+> Current release: [5 December verification and deployment notes](FINAL-RELEASE.md). Historical statements below may be superseded.
+
 # Base Stocks Maxxing preparation
 
 Checked against official sources on 19 November 2026:

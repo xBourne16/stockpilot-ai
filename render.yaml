@@ -13,6 +13,8 @@ services:
         value: 0.0.0.0
       - key: NODE_ENV
         value: production
+      - key: PUBLIC_DEMO_ENABLED
+        value: "true"
       - key: DATABASE_URL
         sync: false
       - key: APP_ORIGIN

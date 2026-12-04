@@ -14,3 +14,13 @@ model Analysis {
   createdAt DateTime @default(now())
   @@index([owner, createdAt])
 }
+
+model MarketSnapshot {
+  symbol String @id
+  payload Json
+}
+
+model DemoUsage {
+  id String @id
+  count Int @default(0)
+}

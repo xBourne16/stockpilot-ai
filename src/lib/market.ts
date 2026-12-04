@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { Market, Evidence, TokenRecord } from './types';
+import { demoDb } from './demo-access';
+import type { Prisma } from '@prisma/client';
 export const symbolSchema = z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9.-]{0,14}$/);
 const price=z.coerce.number().finite().positive();
 const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'Invalid calendar date');
@@ -10,6 +12,7 @@ const tokenSchema=z.object({contract_address:z.string().regex(/^0x[a-fA-F0-9]{40
 const cache=new Map<string,{expires:number;data:Market}>();
 export async function getMarket(raw:string):Promise<Market> {
  const symbol=symbolSchema.parse(raw); const cached=cache.get(symbol); if(cached&&cached.expires>Date.now()) return cached.data;
+ try {
  if(!process.env.MARKET_API_KEY) throw new Error('SETUP: Add MARKET_API_KEY for licensed Twelve Data daily history. No market prices are simulated.');
  const url=new URL('https://api.twelvedata.com/time_series');
  for(const [k,v] of Object.entries({symbol,interval:'1day',outputsize:'260',order:'ASC',apikey:process.env.MARKET_API_KEY,adjust:'all'})) url.searchParams.set(k,v);
@@ -24,7 +27,23 @@ export async function getMarket(raw:string):Promise<Market> {
  const bars=data.values.filter(v=>v.datetime<today).map(v=>({date:v.datetime,open:v.open,high:v.high,low:v.low,close:v.close,volume:v.volume})).sort((a,b)=>a.date.localeCompare(b.date));
  if(bars.length<2||bars.some((b,i)=>b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close)||(i>0&&bars[i-1].date===b.date))) throw new Error('Provider returned invalid price history');
  const market:Market={symbol,name:symbol,currency:data.meta.currency,exchange:data.meta.exchange,kind:'equity',provider:'Twelve Data',sourceUrl:'https://twelvedata.com',fetchedAt:new Date().toISOString(),asOf:bars.at(-1)!.date,bars};
- if(cache.size>100) cache.clear();cache.set(symbol,{expires:Date.now()+300000,data:market});return market;
+ if(cache.size>100) cache.clear();cache.set(symbol,{expires:Date.now()+300000,data:market});
+ if(process.env.DATABASE_URL)await demoDb().marketSnapshot.upsert({where:{symbol},create:{symbol,payload:market as unknown as Prisma.InputJsonValue},update:{payload:market as unknown as Prisma.InputJsonValue}}).catch(()=>{});
+ return market;
+ }catch(error){
+  const stored=cached?.data??(process.env.DATABASE_URL?await demoDb().marketSnapshot.findUnique({where:{symbol}}).then(r=>r?.payload).catch(()=>null):null);
+  const snapshot=validateSnapshot(stored,symbol);
+  if(snapshot)return {...snapshot,availability:'cached-fallback'};
+  throw error;
+ }
+}
+export function validateSnapshot(value:unknown,symbol:string):Market|null {
+ const parsed=z.object({symbol:z.literal(symbol),name:z.string(),currency:z.literal('USD'),exchange:z.string(),kind:z.literal('equity'),provider:z.literal('Twelve Data'),sourceUrl:z.literal('https://twelvedata.com'),fetchedAt:z.iso.datetime(),asOf:day,bars:z.array(z.object({date:day,open:price,high:price,low:price,close:price,volume})).min(2).max(260)}).safeParse(value);
+ if(!parsed.success)return null;
+ const m=parsed.data,age=Date.now()-Date.parse(m.fetchedAt);
+ if(age<0||age>7*86400000||m.asOf!==m.bars.at(-1)!.date||Date.now()-Date.parse(m.asOf)>14*86400000)return null;
+ if(m.bars.some((b,i)=>b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close)||(i>0&&m.bars[i-1].date>=b.date)))return null;
+ return m;
 }
 export function evidenceFor(m:Market):Evidence[] {
  const last=m.bars.at(-1)!; const first=m.bars[0]; const closes=m.bars.map(b=>b.close); const mean=closes.reduce((a,b)=>a+b,0)/closes.length;

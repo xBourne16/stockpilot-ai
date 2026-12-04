@@ -1,3 +1,5 @@
+> Current release: [5 December verification and deployment notes](FINAL-RELEASE.md). Historical statements below may be superseded.
+
 # Deployment preparation
 
 This is a prepared Node application, not a deployed service. Do not advertise a live URL until the acceptance checks below succeed.

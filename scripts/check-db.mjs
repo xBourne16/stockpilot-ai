@@ -22,6 +22,13 @@ try{
  await assert.rejects(()=>isolated.analysis.create({data:{id,owner:'owner-b',symbol:'TEST',hash:'test',payload}}));
  await isolated.$disconnect();isolated=new PrismaClient({datasourceUrl:target.toString()});
  assert.equal((await isolated.analysis.findUnique({where:{id}})).owner,'owner-a');
+ process.env.DATABASE_URL=target.toString();
+ const {chargeDemo,demoDb}=await import('../src/lib/demo-access.ts');
+ try {
+ const first=await Promise.allSettled(Array.from({length:5},()=>chargeDemo('test-owner','AAPL')));assert.equal(first.filter(r=>r.status==='fulfilled').length,2);
+ const rest=await Promise.allSettled(Array.from({length:10},(_,i)=>chargeDemo('test-owner-'+i,'AAPL')));assert.equal(rest.filter(r=>r.status==='fulfilled').length,4);
+ console.log('PASS: Concurrent PostgreSQL visitor quotas: 2 per owner, 6 global; failed attempts cannot bypass limits.');
+ }finally{await demoDb().$disconnect();}
  console.log('PASS: PostgreSQL connection, Prisma migration, report JSON round-trip, owner filtering, primary-key enforcement and reconnect persistence.');
 }catch{
  console.error('Database verification failed. Check connectivity and schema-create permissions. No connection secrets were printed.');process.exitCode=1;
