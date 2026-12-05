@@ -27,7 +27,18 @@ try{
  try {
  const first=await Promise.allSettled(Array.from({length:5},()=>chargeDemo('test-owner','AAPL')));assert.equal(first.filter(r=>r.status==='fulfilled').length,2);
  const rest=await Promise.allSettled(Array.from({length:10},(_,i)=>chargeDemo('test-owner-'+i,'AAPL')));assert.equal(rest.filter(r=>r.status==='fulfilled').length,4);
- console.log('PASS: Concurrent PostgreSQL visitor quotas: 2 per owner, 6 global; failed attempts cannot bypass limits.');
+ const refunded=first.find(r=>r.status==='fulfilled').value;
+ await Promise.all([refunded(),refunded()]);
+ const day=new Date().toISOString().slice(0,10);
+ assert.equal((await demoDb().demoUsage.findUnique({where:{id:'global:'+day}})).count,5);
+ const retryRefund=await chargeDemo('retry-owner','AAPL');await retryRefund();
+ await demoDb().demoUsage.deleteMany(); // This script owns the isolated temporary schema only.
+ for(let i=0;i<6;i++){const refund=await chargeDemo('failed-owner','AAPL');await refund();}
+ await assert.rejects(()=>chargeDemo('failed-owner','AAPL'),/safety attempt limit/);
+ for(let i=0;i<24;i++){const refund=await chargeDemo('failed-'+i,'AAPL');await refund();}
+ await assert.rejects(()=>chargeDemo('rotated-cookie','AAPL'),/safety attempt limit/);
+ assert.equal((await demoDb().demoUsage.findUnique({where:{id:'global:'+day}})).count,0);
+ console.log('PASS: concurrent report caps, idempotent failure refund, retry after refund, 6/session and 30/global safety attempt limits.');
  }finally{await demoDb().$disconnect();}
  console.log('PASS: PostgreSQL connection, Prisma migration, report JSON round-trip, owner filtering, primary-key enforcement and reconnect persistence.');
 }catch{

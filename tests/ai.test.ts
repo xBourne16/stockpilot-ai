@@ -10,9 +10,16 @@ it('orchestrates separate bull/bear calls before judge with grounded outputs (mo
  const report=await debate(market);expect(calls).toHaveLength(3);expect(report.judge.verdict).toBe('insufficient-evidence');const third=calls[2] as {messages:{content:string}[]};expect(JSON.parse(third.messages[1].content).debates).toHaveProperty('bull');expect(JSON.parse(third.messages[1].content).debates).toHaveProperty('bear');
 });
 it('fails closed without AI configuration',async()=>{vi.stubEnv('AI_API_KEY','');await expect(debate(market)).rejects.toThrow('SETUP');});
+it('retries a schema-rejected agent once using explicit constraints without substituting scripted content',async()=>{
+ for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
+ const counts:Record<string,number>={};
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{const body=JSON.parse(init.body),system=body.messages[0].content;expect(system).toContain('maxItems');const role=system.includes('bull analyst')?'bull':system.includes('bear analyst')?'bear':'judge';counts[role]=(counts[role]||0)+1;
+ return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({thesis:'Test transport thesis.',claims:[{text:'Test-only claim.',evidenceIds:['E1']}],limitations:['Test-only limitation'],confidence:role==='bull'&&counts[role]===1?'low':10,...(role==='judge'?{verdict:'mixed'}:{})})}}]});}));
+ const result=await debate(market);expect(counts).toEqual({bull:2,bear:1,judge:1});expect(result.bull.confidence).toBe(10);
+});
 it.each(['http','truncated','malformed','citation','schema'])('rejects %s provider output without proceeding to Judge',async(mode)=>{
  for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
  const output={thesis:'Test-only thesis.',claims:[{text:'Test-only claim.',evidenceIds:[mode==='citation'?'INVENTED':'E1']}],limitations:['Test only.'],confidence:mode==='schema'?101:10};
  const transport=vi.fn(async()=>mode==='http'?new Response('{}',{status:429}):Response.json({choices:[{finish_reason:mode==='truncated'?'length':'stop',message:{content:mode==='malformed'?'not JSON':JSON.stringify(output)}}]}));
- vi.stubGlobal('fetch',transport);await expect(debate(market)).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(2);
+ vi.stubGlobal('fetch',transport);await expect(debate(market)).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(mode==='schema'?4:2);
 });

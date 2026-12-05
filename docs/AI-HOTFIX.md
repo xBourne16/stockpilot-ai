@@ -1,0 +1,11 @@
+# Visitor AI hotfix — 5 December 2026
+
+Diagnosis: the previous generic Zod error concealed whether validation failed at request, market or AI output. Live AAPL retrieval passed; a tokenless visitor request also generated Bull/Bear/Judge with `openrouter/free` (report cbccd372-5c3a-4fb3-a237-6618a83f3345). The reported failure is intermittent. The original rejected response/log is unavailable, so its precise rejected field is not established.
+
+The AI prompt previously omitted enforced string lengths and array limits; JSON-object mode guarantees neither those constraints nor field types. The complete Zod-derived JSON schema is now supplied to each model. Schema failures allow one bounded fresh generation per affected role with field/code feedback; no invented output or scripted replacement. Invalid citations remain rejected. Both parallel calls settle before capacity is released. Shared 170-second deadline and 4096-token request cap bound work. Provider support for strict JSON-schema mode is not assumed for the existing free router.
+
+Render logs now include stage, role and schema issue paths/codes, never API credentials, report text or raw provider responses. This distinguishes future failures without exposing secrets.
+
+Successful-report slots (2/session, 6 shared per UTC day) are reserved before AI and refunded on generation/persistence failure, idempotently. Market validation occurs before reservation. Separate durable attempt caps (6/session, 30 shared per UTC day), same-origin checks, and existing hourly/concurrency limits remain. A schema retry is inside one attempt, maximum two calls per agent. Previously charged historical failures cannot be identified reliably and are not silently reset. A process crash before refund or database failure during refund conservatively retains the reservation and is a remaining operational limit.
+
+Verification: 64 automated tests, lint and production build; actual temporary PostgreSQL concurrency/refund/retry/safety-cap tests passed. Existing data, migrations and ReportRegistry are unchanged. Post-deployment acceptance: `/api/status` release must be `2026-12-05-ai-fix`; then make a tokenless visitor POST and inspect all three role outputs and saved hash. The final delivery message records whether this deployed acceptance completed.
