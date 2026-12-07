@@ -3,6 +3,18 @@ import { debate } from '../src/lib/ai';
 import type { Market } from '../src/lib/types';
 const market:Market={symbol:'TEST',name:'TEST',currency:'USD',exchange:'TEST FIXTURE',kind:'equity',provider:'TEST ONLY',sourceUrl:'https://example.com',fetchedAt:'2026-01-01T00:00:00Z',asOf:'2025-12-31',bars:[{date:'2025-12-30',open:10,high:11,low:9,close:10,volume:100},{date:'2025-12-31',open:10,high:12,low:9,close:11,volume:100}]};
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
+it('requires provider-side schema support on OpenRouter and keeps local validation',async()=>{
+ for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body);expect(body.provider).toEqual({require_parameters:true});
+  expect(body.response_format.type).toBe('json_schema');expect(body.response_format.json_schema.strict).toBe(true);
+  const schema=body.response_format.json_schema.schema;expect(schema.required).toEqual(expect.arrayContaining(['thesis','claims','limitations','confidence']));expect(schema.additionalProperties).toBe(false);
+  if(body.response_format.json_schema.name==='stockpilot_judge')expect(schema.required).toContain('verdict');
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'{}'}}]});
+ }));
+ await expect(debate(market)).rejects.toThrow('schema rejected');
+});
 it('orchestrates separate bull/bear calls before judge with grounded outputs (mock transport)',async()=>{
  for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
  const calls:Record<string,unknown>[]=[];
