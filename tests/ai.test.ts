@@ -33,5 +33,5 @@ it.each(['http','truncated','malformed','citation','schema'])('rejects %s provid
  for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
  const output={thesis:'Test-only thesis.',claims:[{text:'Test-only claim.',evidenceIds:[mode==='citation'?'INVENTED':'E1']}],limitations:['Test only.'],confidence:mode==='schema'?101:10};
  const transport=vi.fn(async()=>mode==='http'?new Response('{}',{status:429}):Response.json({choices:[{finish_reason:mode==='truncated'?'length':'stop',message:{content:mode==='malformed'?'not JSON':JSON.stringify(output)}}]}));
- vi.stubGlobal('fetch',transport);await expect(debate(market)).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(mode==='schema'?4:2);
+ vi.stubGlobal('fetch',transport);await expect(debate(market)).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(mode==='schema'||mode==='truncated'?4:2);
 });
