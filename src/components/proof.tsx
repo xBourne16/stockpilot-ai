@@ -4,7 +4,7 @@ import { useAccount,useConnect,useDisconnect,useSwitchChain,usePublicClient,useW
 import { baseSepolia } from 'wagmi/chains';
 import { isAddress } from 'viem';
 // ERC-8021 schema 0: ASCII builder code, byte length, schema ID, marker.
-const builderDataSuffix = '0x62635f666c6430316f33640b0080218021802180218021802180218021' as const;
+import { BUILDER_DATA_SUFFIX } from '@/lib/attribution';
 import { registryAbi,registryAddress } from '@/lib/chain';
 import { reportHash } from '@/lib/canonical';
 import type { SavedReport } from '@/lib/types';
