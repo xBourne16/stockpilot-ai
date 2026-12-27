@@ -25,3 +25,9 @@ Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_UR
 - Measure each provider response and complete agent duration using safe structured logs (role, attempt, elapsed time and outcome; no credentials or prompts).
 - Display actual elapsed request time during analysis and actual end-to-end completion time for the newly returned report.
 - Preserve the free provider configuration, parallel Bull/Bear calls, Judge ordering, report export/hash, rate limits and persistence. Actual provider speed varies and must be measured in deployment; no speedup is guaranteed.
+
+### Preview-only Judge latency experiment (2026-12-28)
+
+- For the explicitly configured free NVIDIA Nemotron 3.5 Super VL Judge in Vercel preview only, request optional reasoning off on the first attempt. Preserve full evidence and both independent opinions, schema validation and citation checks. Retry with the existing low-effort settings on a parameter rejection, length or schema failure; never substitute scripted content.
+- Record provider-reported model and numeric token usage when supplied, together with requested reasoning mode and elapsed time. No report content or credentials are logged.
+- Production and other model settings are unchanged. This experiment may reduce analytical quality or increase retries; compare actual report quality and speed before considering production adoption.

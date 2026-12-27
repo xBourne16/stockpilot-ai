@@ -65,3 +65,38 @@ it('classifies provider transport failure without exposing its raw error or prod
   expect(JSON.stringify(failures.mock.calls)).toContain('ai_transport_failed');
  }finally{failures.mockRestore();}
 });
+
+it.each([
+ {environment:'preview',model:'nvidia/nemotron-3.5-super-vl:free',fast:true,reject:false},
+ {environment:'preview',model:'nvidia/nemotron-3.5-super-vl:free',fast:true,reject:true},
+ {environment:'production',model:'nvidia/nemotron-3.5-super-vl:free',fast:false,reject:false},
+ {environment:'preview',model:'openrouter/free',fast:false,reject:false},
+])('limits experimental reasoning change to the fixed preview Judge ($environment, $model, retry=$reject)',async({environment,model,fast,reject})=>{
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV',environment);
+ vi.stubEnv('AI_MODEL_BULL','openrouter/free');
+ vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
+ vi.stubEnv('AI_MODEL_JUDGE',model);
+ const modes:unknown[]=[];
+ const usageLogs=vi.spyOn(console,'info').mockImplementation(()=>{});
+ try{
+  vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+   const body=JSON.parse(init.body);
+   const judge=body.response_format.json_schema.name==='stockpilot_judge';
+   expect(body.provider.require_parameters).toBe(true);
+   expect(body.response_format.json_schema.strict).toBe(true);
+   if(judge){
+    modes.push(body.reasoning);
+    expect(JSON.parse(body.messages[1].content).debates).toHaveProperty('bear');
+    if(reject&&modes.length===1)return new Response('{}',{status:400});
+   }else expect(body.reasoning).toEqual({effort:'low',exclude:true});
+   const output={thesis:'Test transport thesis.',claims:[{text:'Test-only claim.',evidenceIds:['E1']}],limitations:['Test only'],confidence:10,...(judge?{verdict:'insufficient-evidence'}:{})};
+   return Response.json({model:'test/resolved-model',usage:{prompt_tokens:200,completion_tokens:100,completion_tokens_details:{reasoning_tokens:20}},choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
+  }));
+  const report=await debate(market);
+  expect(report.judge.verdict).toBe('insufficient-evidence');
+  expect(modes).toEqual([fast?{enabled:false,exclude:true}:{effort:'low',exclude:true},...(reject?[{effort:'low',exclude:true}]:[])]);
+  expect(usageLogs.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual(expect.objectContaining({event:'ai_provider_response',role:'judge',status:200,resolvedModel:'test/resolved-model',promptTokens:200,completionTokens:100,reasoningTokens:20,reasoningMode:fast&&!reject?'disabled-preview':'low'}));
+ }finally{usageLogs.mockRestore();}
+});
