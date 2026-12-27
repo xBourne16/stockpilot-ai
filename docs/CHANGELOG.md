@@ -14,3 +14,7 @@ Post-submission development: a new private workspace view compares the Judge's s
 The original Judge verdicts do not specify a forecast horizon. This feature measures retrospective directional alignment, not forecast accuracy or returns from trading. It is limited to the existing 30-report session history; repeated reports count separately. Missing observations and provider adjustments may affect evaluations. Mixed, insufficient-evidence, flat and unavailable results are excluded from the directional denominator. Tokenized reports use underlying equity prices, not token prices.
 
 No production deployment or onchain registration is implied by these development notes.
+
+### Preview deployment compatibility
+
+Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_URL` when available. Production retains its configured `APP_ORIGIN`; other origins, missing origins and invalid evaluator tokens are rejected. No wildcard origin permissions are introduced.
