@@ -1,0 +1,16 @@
+# STOCKPILOT AI — Changelog
+
+## 2026-12-27 · v1.1 · AI Track Record
+
+Post-submission development: a new private workspace view compares the Judge's saved directional verdicts with subsequent market movements.
+
+- Evaluate 5 or 20 observed sessions for a selected research symbol, using the existing market endpoint.
+- Use the first next-session open and the selected session close from the same adjusted underlying equity series, strictly after the New York report date.
+- Show aligned, opposed, flat, pending, non-directional and unavailable results; calculate alignment only from aligned/opposed outcomes.
+- Verify the existing canonical report hash locally, and export an outcome ledger with report hash, model, source timestamps and evaluation window.
+- Keep existing report schema, storage, AI provider quota, wallet integration and Base Sepolia registry unchanged.
+- The Bull and Bear perspectives are not scored: they are deliberately opposing research roles rather than timed forecasts.
+
+The original Judge verdicts do not specify a forecast horizon. This feature measures retrospective directional alignment, not forecast accuracy or returns from trading. It is limited to the existing 30-report session history; repeated reports count separately. Missing observations and provider adjustments may affect evaluations. Mixed, insufficient-evidence, flat and unavailable results are excluded from the directional denominator. Tokenized reports use underlying equity prices, not token prices.
+
+No production deployment or onchain registration is implied by these development notes.

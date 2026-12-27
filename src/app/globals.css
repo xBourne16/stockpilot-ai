@@ -41,3 +41,6 @@ body{background:radial-gradient(ellipse at 85% 0%,#14233b 0%,transparent 42%),va
  .nav-item{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+/* Track record controls use the terminal's existing dark form styling. */
+.lab-inputs select{display:block;width:100%;margin-top:7px;background:#080d15;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:10px 12px;font:inherit;min-width:0}
