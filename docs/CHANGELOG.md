@@ -18,3 +18,10 @@ No production deployment or onchain registration is implied by these development
 ### Preview deployment compatibility
 
 Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_URL` when available. Production retains its configured `APP_ORIGIN`; other origins, missing origins and invalid evaluator tokens are rejected. No wildcard origin permissions are introduced.
+
+### Analysis latency and feedback
+
+- Ask each analyst for concise, distinct, grounded claims and clear limitations, without reducing schema validation or token-budget retry headroom.
+- Measure each provider response and complete agent duration using safe structured logs (role, attempt, elapsed time and outcome; no credentials or prompts).
+- Display actual elapsed request time during analysis and actual end-to-end completion time for the newly returned report.
+- Preserve the free provider configuration, parallel Bull/Bear calls, Judge ordering, report export/hash, rate limits and persistence. Actual provider speed varies and must be measured in deployment; no speedup is guaranteed.

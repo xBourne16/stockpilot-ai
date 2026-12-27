@@ -35,3 +35,33 @@ it.each(['http','truncated','malformed','citation','schema'])('rejects %s provid
  const transport=vi.fn(async()=>mode==='http'?new Response('{}',{status:429}):Response.json({choices:[{finish_reason:mode==='truncated'?'length':'stop',message:{content:mode==='malformed'?'not JSON':JSON.stringify(output)}}]}));
  vi.stubGlobal('fetch',transport);await expect(debate(market)).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(mode==='schema'||mode==='truncated'?4:2);
 });
+
+it('requests concise evidence-based responses, logs per-agent duration and retains complete validated reports',async()=>{
+ for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
+ const logs=vi.spyOn(console,'info').mockImplementation(()=>{});
+ try{
+  vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+   const body=JSON.parse(init.body);const system=body.messages[0].content;
+   expect(system).toContain('distinct cited claims');expect(system).toContain('contradictory evidence');expect(system).toContain('Every claim must cite existing evidence IDs');
+   expect(body.max_tokens).toBe(4096);
+   const judge=system.includes('judge analyst');
+   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({thesis:'Test-only thesis.',claims:[{text:'Test fixture claim.',evidenceIds:['E1']}],limitations:['Test only.'],confidence:10,...(judge?{verdict:'mixed'}:{})})}}]});
+  }));
+  const report=await debate(market);
+  expect(report.judge.verdict).toBe('mixed');
+  const entries=logs.mock.calls.map(c=>JSON.parse(String(c[0]))).filter(l=>l.event==='ai_agent_timing');
+  expect(entries).toHaveLength(3);
+  expect(entries.map(l=>l.role)).toEqual(expect.arrayContaining(['bull','bear','judge']));
+  expect(entries.every(l=>l.outcome==='completed'&&l.durationMs>=0)).toBe(true);
+ }finally{logs.mockRestore();}
+});
+it('classifies provider transport failure without exposing its raw error or producing a report',async()=>{
+ for(const k of ['AI_API_KEY','AI_MODEL_BULL','AI_MODEL_BEAR','AI_MODEL_JUDGE'])vi.stubEnv(k,'test-only');
+ const failures=vi.spyOn(console,'error').mockImplementation(()=>{});
+ try{
+  vi.stubGlobal('fetch',vi.fn(async()=>{throw new Error('private-provider-detail');}));
+  await expect(debate(market)).rejects.toThrow('AI provider connection failed');
+  expect(JSON.stringify(failures.mock.calls)).not.toContain('private-provider-detail');
+  expect(JSON.stringify(failures.mock.calls)).toContain('ai_transport_failed');
+ }finally{failures.mockRestore();}
+});

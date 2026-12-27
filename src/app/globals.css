@@ -44,3 +44,6 @@ body{background:radial-gradient(ellipse at 85% 0%,#14233b 0%,transparent 42%),va
 
 /* Track record controls use the terminal's existing dark form styling. */
 .lab-inputs select{display:block;width:100%;margin-top:7px;background:#080d15;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:10px 12px;font:inherit;min-width:0}
+
+.analysis-timing{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 24px 16px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);font-size:12px}
+.analysis-timing svg{color:var(--blue);flex-shrink:0}
