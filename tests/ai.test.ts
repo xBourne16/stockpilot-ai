@@ -76,7 +76,7 @@ it.each([
  vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
  vi.stubEnv('VERCEL_ENV',environment);
  vi.stubEnv('AI_MODEL_BULL','openrouter/free');
- vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
+ vi.stubEnv('AI_MODEL_BEAR','test/explicit-bear');
  vi.stubEnv('AI_MODEL_JUDGE',model);
  const modes:unknown[]=[];
  const usageLogs=vi.spyOn(console,'info').mockImplementation(()=>{});
@@ -99,4 +99,53 @@ it.each([
   expect(modes).toEqual([fast?{enabled:false,exclude:true}:{effort:'low',exclude:true},...(reject?[{effort:'low',exclude:true}]:[])]);
   expect(usageLogs.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual(expect.objectContaining({event:'ai_provider_response',role:'judge',status:200,resolvedModel:'test/resolved-model',promptTokens:200,completionTokens:100,reasoningTokens:20,reasoningMode:fast&&!reject?'disabled-preview':'low'}));
  }finally{usageLogs.mockRestore();}
+});
+
+it.each([
+ {environment:'preview',bear:'openrouter/free',judge:'nvidia/nemotron-3.5-super-vl:free',pin:true,reject:false},
+ {environment:'preview',bear:'openrouter/free',judge:'nvidia/nemotron-3.5-super-vl:free',pin:true,reject:true},
+ {environment:'production',bear:'openrouter/free',judge:'nvidia/nemotron-3.5-super-vl:free',pin:false,reject:false},
+ {environment:'preview',bear:'test/explicit-bear',judge:'nvidia/nemotron-3.5-super-vl:free',pin:false,reject:false},
+ {environment:'preview',bear:'openrouter/free',judge:'openrouter/free',pin:false,reject:false},
+])('limits Bear pinning and fast reasoning to the selected preview experiment ($environment, $bear, $judge, retry=$reject)',async({environment,bear,judge,pin,reject})=>{
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV',environment);
+ vi.stubEnv('AI_MODEL_BULL','openrouter/free');
+ vi.stubEnv('AI_MODEL_BEAR',bear);
+ vi.stubEnv('AI_MODEL_JUDGE',judge);
+ const expectedBear=pin?'nvidia/nemotron-3.5-super-vl:free':bear;
+ const calls:string[]=[];
+ let bearAttempts=0;
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body);
+  const role=body.response_format.json_schema.name.replace('stockpilot_','');
+  calls.push(role);
+  expect(body.provider.require_parameters).toBe(true);
+  expect(body.response_format.json_schema.strict).toBe(true);
+  if(role==='bull'){
+   expect(body.model).toBe('openrouter/free');
+   expect(body.reasoning).toEqual({effort:'low',exclude:true});
+  }
+  if(role==='bear'){
+   bearAttempts++;
+   expect(body.model).toBe(expectedBear);
+   expect(body.reasoning).toEqual(pin&&bearAttempts===1?{enabled:false,exclude:true}:{effort:'low',exclude:true});
+   if(reject&&bearAttempts===1)return new Response('{}',{status:422});
+  }
+  if(role==='judge'){
+   expect(calls).toContain('bull');
+   expect(calls).toContain('bear');
+   expect(body.model).toBe(judge);
+   expect(JSON.parse(body.messages[1].content).debates).toHaveProperty('bear');
+  }
+  const output={thesis:'Test transport thesis.',claims:[{text:'Test-only claim.',evidenceIds:['E1']}],limitations:['Test only'],confidence:10,...(role==='judge'?{verdict:'insufficient-evidence'}:{})};
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
+ }));
+ const report=await debate(market);
+ expect(report.models.bear).toBe(expectedBear);
+ expect(report.models.bull).toBe('openrouter/free');
+ expect(report.models.judge).toBe(judge);
+ expect(bearAttempts).toBe(reject?2:1);
+ expect(calls.at(-1)).toBe('judge');
 });

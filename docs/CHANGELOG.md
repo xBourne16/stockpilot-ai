@@ -31,3 +31,9 @@ Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_UR
 - For the explicitly configured free NVIDIA Nemotron 3.5 Super VL Judge in Vercel preview only, request optional reasoning off on the first attempt. Preserve full evidence and both independent opinions, schema validation and citation checks. Retry with the existing low-effort settings on a parameter rejection, length or schema failure; never substitute scripted content.
 - Record provider-reported model and numeric token usage when supplied, together with requested reasoning mode and elapsed time. No report content or credentials are logged.
 - Production and other model settings are unchanged. This experiment may reduce analytical quality or increase retries; compare actual report quality and speed before considering production adoption.
+
+### Preview-only Bear latency experiment (2026-12-29)
+
+- Extend the optional-reasoning-off first attempt to the fixed free NVIDIA Bear. When Vercel preview already has the fixed NVIDIA Judge and Bear is configured as the dynamic free OpenRouter router, pin Bear to the same free NVIDIA model for this experiment. Record the selected Bear model in the report; do not override other explicit Bear models or change production model selection.
+- Bull remains a separate unchanged call. Bear and Judge remain separate roles and requests, although they may use the same model. Retain the low-effort retry and all schema/evidence validation.
+- No additional environment variables, paid models or report structure changes. Production adoption requires live quality and latency validation; model diversity may be reduced in the experiment.
