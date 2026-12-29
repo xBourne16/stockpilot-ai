@@ -1,0 +1,47 @@
+import type { Market } from './types';
+
+type Relation = 'above' | 'below' | 'equal';
+type Opinion = {thesis:string;claims:{text:string}[];limitations:string[]};
+const relation=(a:number,b:number):Relation => {
+ // Compare at the same two-decimal precision as the supplied mean.
+ const delta=Math.round(a*100)-Math.round(b*100);
+ return delta>0?'above':delta<0?'below':'equal';
+};
+
+export function priceFacts(market:Market) {
+ const closes=market.bars.map(b=>b.close);
+ const latest=closes.at(-1)!;
+ const reference={first:closes[0],mean:closes.reduce((a,b)=>a+b,0)/closes.length,minimum:Math.min(...closes),maximum:Math.max(...closes)};
+ return {latest,reference,relations:{
+  first:relation(latest,reference.first),mean:relation(latest,reference.mean),
+  minimum:relation(latest,reference.minimum),maximum:relation(latest,reference.maximum)
+ }};
+}
+type Facts=ReturnType<typeof priceFacts>;
+
+// Narrow English-language guard for explicit comparisons of the current close to
+// the supplied window statistics. Not a general semantic or financial fact checker.
+const comparisonPattern=/\b(?:(?:latest|last|current|most recent)\s+(?:daily\s+)?(?:close|closing price|price)|the price)\s*(?:(?:of|at)\s+\$?\d+(?:\.\d+)?\s*(?:USD\s*)?)?\s*(?:(?:is|sits|stands|lies|remains|stays|finished|ended)\s+)?(?:well\s+|far\s+|slightly\s+|comfortably\s+|significantly\s+)?(above|below)\s+(?:(?:the|its)\s+)?(?:(?:observed|window(?:'s)?|period(?:'s)?|12-month|260-session|historical)\s+)*(?:\$?\d+(?:\.\d+)?\s*(?:USD\s+)?)?(mean|average|first|initial|minimum|lowest|maximum|highest)\s+(?:daily\s+)?(?:close|closing price|price|level)\b/gi;
+const referenceKey=(label:string):keyof Facts['relations']=>label==='average'?'mean':label==='initial'?'first':label==='lowest'?'minimum':label==='highest'?'maximum':label as keyof Facts['relations'];
+
+export function evidenceQualityIssues(opinion:Opinion,facts:Facts):string[] {
+ const issues=new Set<string>();
+ if(/\b(?:claims|limitations|confidence|verdict)\s*:/i.test(opinion.thesis))issues.add('thesis_contains_other_fields');
+ for(const claim of opinion.claims){
+  const normalize=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const text=normalize(claim.text);
+  if(text.length>=70&&normalize(opinion.thesis).includes(text))issues.add('thesis_repeats_claim');
+ }
+ for(const text of [opinion.thesis,...opinion.claims.map(c=>c.text)]){
+  for(const match of text.matchAll(comparisonPattern)){
+   // Avoid mistaking nearby explicit hypothetical framing for an observed fact.
+   const prefix=text.slice(Math.max(0,(match.index??0)-100),match.index);
+   if(/\b(?:if|assuming|suppose|whether|provided that)\b[^,;.!?]*$/i.test(prefix))continue;
+   const key=referenceKey(match[2].toLowerCase());
+   const direction=match[1].toLowerCase();
+   // Rounding equality is ambiguous in prose; don't reject small real differences.
+   if(facts.relations[key]!=='equal'&&facts.relations[key]!==direction)issues.add('latest_close_relation_'+key);
+  }
+ }
+ return [...issues];
+}

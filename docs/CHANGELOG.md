@@ -37,3 +37,9 @@ Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_UR
 - Extend the optional-reasoning-off first attempt to the fixed free NVIDIA Bear. When Vercel preview already has the fixed NVIDIA Judge and Bear is configured as the dynamic free OpenRouter router, pin Bear to the same free NVIDIA model for this experiment. Record the selected Bear model in the report; do not override other explicit Bear models or change production model selection.
 - Bull remains a separate unchanged call. Bear and Judge remain separate roles and requests, although they may use the same model. Retain the low-effort retry and all schema/evidence validation.
 - No additional environment variables, paid models or report structure changes. Production adoption requires live quality and latency validation; model diversity may be reduced in the experiment.
+
+### Preview-only consistency and model stability experiment (2026-12-29)
+
+- Additional live runs: MSFT 35.3 s, NVDA 68.7 s, versus AAPL 24.6 s. NVDA Bull took 51.368 s on the dynamic free router; all six additional agent calls completed on the first attempt. MSFT also exposed a contradictory current-close/mean comparison in the Bear thesis and duplicated fields in the Judge thesis.
+- For the existing NVIDIA Judge preview trial, pin the dynamic free Bull router to Liquid LFM3-1.7B (free), previously observed in the MSFT run. Preserve mandatory reasoning, distinct model families, explicit model configuration and production behavior. Speed remains unverified for the fixed Bull model.
+- Supply server-calculated price relationships and reject recognized reversed current-close comparisons or repeated output fields. Retry once with corrective feedback, then fail closed. This is a narrow English-language validation guard, not comprehensive semantic or investment accuracy verification; retries can increase latency. The stored report structure and hash protocol remain unchanged.
