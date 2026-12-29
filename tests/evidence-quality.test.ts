@@ -31,3 +31,24 @@ describe('deterministic preview evidence quality guard',()=>{
   expect(evidenceQualityIssues(opinion('The current close sits above the mean close.'),eq)).toEqual([]);
  });
 });
+
+describe('compound current-close comparisons',()=>{
+ const msftCloses=[472.48213,351.49059,554.73045,...Array(255).fill((446.3272435675676*259-472.48213-351.49059-554.73045-463.73001)/255),463.73001];
+ const msftFacts=priceFacts({...market,bars:msftCloses.map((close,i)=>({date:new Date(Date.UTC(2025,11,16+i)).toISOString().slice(0,10),open:close,high:close,low:close,close,volume:100}))});
+ it('rejects the live MSFT Bull compound contradiction',()=>{
+  expect(msftFacts.reference.mean).toBeCloseTo(446.33,2);
+  expect(evidenceQualityIssues(opinion("MSFT's latest close of 463.73 is above both the 259-session average of 446.33 and the initial close of 472.48, placing it in the upper half of the observed window despite remaining below the all-period peak of 554.73, which indicates the price has not yet tested upside extremes."),msftFacts)).toEqual(['latest_close_relation_first']);
+ });
+ it('accepts the correct mixed directions and separate clauses',()=>{
+  expect(evidenceQualityIssues(opinion("MSFT's latest close of 463.73 sits above the 259-session mean of 446.33 but below the initial close of 472.48, resulting in mixed price positioning."),msftFacts)).toEqual([]);
+  expect(evidenceQualityIssues(opinion('The latest close of 463.73 is above the mean close of 446.33 and above the minimum close of 351.49.'),msftFacts)).toEqual([]);
+ });
+ it('checks each explicitly coordinated direction',()=>{
+  expect(evidenceQualityIssues(opinion('The latest close 463.73 is below the mean close and above the initial close.'),msftFacts)).toEqual(['latest_close_relation_mean','latest_close_relation_first']);
+ });
+ it('does not propagate across an unrelated subject or hypothetical',()=>{
+  expect(evidenceQualityIssues(opinion('The latest close is above the mean close and the first close was higher.'),msftFacts)).toEqual([]);
+  expect(evidenceQualityIssues(opinion('If the latest close is above both the mean close and first close, the assessment may change.'),msftFacts)).toEqual([]);
+  expect(evidenceQualityIssues(opinion('The latest close is below the mean close or first close.'),msftFacts)).toEqual([]);
+ });
+});

@@ -331,3 +331,34 @@ it('keeps production citation rejection and schema unchanged',async()=>{
  await expect(debate(market)).rejects.toThrow('unknown evidence ID');
  expect(transport).toHaveBeenCalledTimes(2);
 });
+
+it('retries the live-style compound contradiction before Judge sees the Bull opinion',async()=>{
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV','preview');
+ vi.stubEnv('AI_MODEL_BULL','openrouter/free');
+ vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
+ vi.stubEnv('AI_MODEL_JUDGE','nvidia/nemotron-3.5-super-vl:free');
+ // Synthetic prices reproduce a latest close above the mean but below the initial close.
+ const values=[12,8,11];
+ const fixture={...market,bars:values.map((close,i)=>({date:'2025-12-'+(29+i),open:close,high:close,low:close,close,volume:100}))};
+ let bullAttempts=0;
+ const wrong='The latest close of 11 is above both the 3-session average of 10.33 and the initial close of 12.';
+ const right='The latest close of 11 is above the mean close of 10.33 but below the initial close of 12.';
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
+  if(role==='bull'){
+   bullAttempts++;
+   if(bullAttempts===2){
+    expect(body.reasoning).toEqual({effort:'low',exclude:true});
+    expect(body.messages[0].content).toContain('latest_close_relation_first');
+   }
+  }
+  if(role==='judge')expect(JSON.parse(body.messages[1].content).debates.bull.thesis).toBe(right);
+  const thesis=role==='bull'&&bullAttempts===1?wrong:right;
+  const output={thesis,claims:[{text:'Test fixture claim.',evidenceIds:['E1']}],limitations:['Test only.'],confidence:10,...(role==='judge'?{verdict:'mixed'}:{})};
+  return Response.json({model:body.models?.[0]??body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
+ }));
+ expect((await debate(fixture)).bull.thesis).toBe(right);
+ expect(bullAttempts).toBe(2);
+});
