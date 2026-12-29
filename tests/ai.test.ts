@@ -188,10 +188,11 @@ it.each([false,true])('retries a factual contradiction and never saves persisten
  expect(bearAttempts).toBe(2);
 });
 
-it.each(['primary','fallback','retry-nvidia','429','retry-429','missing','unexpected','invalid-fallback','persistent-fact','parameter-retry'] as const)('uses direct fast Bull and bounded free validation retry (%s)',async(mode)=>{
+it.each(['preview','production'].flatMap(environment=>['primary','fallback','retry-nvidia','429','retry-429','missing','unexpected','invalid-fallback','persistent-fact','parameter-retry'].map(mode=>({environment,mode}))))('uses direct fast Bull and bounded free validation retry ($environment, $mode)',async({environment,mode})=>{
  vi.stubEnv('AI_API_KEY','test-only');
  vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
- vi.stubEnv('VERCEL_ENV','preview');
+ vi.stubEnv('VERCEL_ENV',environment);
+ vi.stubEnv('AI_FAST_ANALYSIS_ENABLED','true');
  vi.stubEnv('AI_MODEL_BULL','openrouter/free');
  vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
  vi.stubEnv('AI_MODEL_JUDGE','nvidia/nemotron-3.5-super-vl:free');
@@ -231,7 +232,7 @@ it.each(['primary','fallback','retry-nvidia','429','retry-429','missing','unexpe
    expect(report.models.bear).toBe(nvidia);
    expect(report.models.judge).toBe(nvidia);
    expect(calls).toEqual(['bull','bear',...(needsRetry?['bull']:[]),'judge']);
-   expect(logs.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual(expect.objectContaining({event:'ai_provider_response',role:'bull',requestedModel:nvidia,resolvedModel:report.models.bull,reasoningMode:needsRetry?'low':'disabled-preview',fallbackEnabled:needsRetry,...(needsRetry?{usedFallback:mode==='fallback'}:{})}));
+   expect(logs.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual(expect.objectContaining({event:'ai_provider_response',role:'bull',requestedModel:nvidia,resolvedModel:report.models.bull,reasoningMode:needsRetry?'low':environment==='production'?'disabled-production':'disabled-preview',fallbackEnabled:needsRetry,...(needsRetry?{usedFallback:mode==='fallback'}:{})}));
   }else{
    await expect(debate(market)).rejects.toThrow(mode.includes('429')?'rate limit (429)':mode==='invalid-fallback'?'unknown evidence ID':mode==='persistent-fact'?'evidence quality check failed':'unverified Bull model');
    expect(calls).toEqual(['bull','bear',...(needsRetry?['bull']:[])]);
@@ -258,17 +259,18 @@ it('preserves explicit non-router Bull configuration in preview',async()=>{
  expect((await debate(market)).models.bull).toBe('liquid/lfm-3-1.7b:free');
 });
 
-it.each([
+it.each(['preview','production'].flatMap(environment=>[
  {role:'bull',persistent:false,token:false},
  {role:'bull',persistent:true,token:false},
  {role:'bear',persistent:false,token:false},
  {role:'judge',persistent:false,token:false},
  {role:'judge',persistent:true,token:false},
  {role:'bull',persistent:false,token:true},
-])('constrains evidence IDs and retries only the rejected preview agent ($role, persistent=$persistent, token=$token)',async({role:target,persistent,token})=>{
+].map(test=>({...test,environment}))))('constrains evidence IDs and retries only the rejected agent ($environment, $role, persistent=$persistent, token=$token)',async({role:target,persistent,token,environment})=>{
  vi.stubEnv('AI_API_KEY','test-only');
  vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
- vi.stubEnv('VERCEL_ENV','preview');
+ vi.stubEnv('VERCEL_ENV',environment);
+ vi.stubEnv('AI_FAST_ANALYSIS_ENABLED','true');
  vi.stubEnv('AI_MODEL_BULL','openrouter/free');
  vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
  vi.stubEnv('AI_MODEL_JUDGE','nvidia/nemotron-3.5-super-vl:free');
@@ -361,4 +363,75 @@ it('retries the live-style compound contradiction before Judge sees the Bull opi
  }));
  expect((await debate(fixture)).bull.thesis).toBe(right);
  expect(bullAttempts).toBe(2);
+});
+
+const fastModel='nvidia/nemotron-3.5-super-vl:free';
+function productionPreset(flag:string|undefined='true'){
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV','production');
+ vi.stubEnv('AI_FAST_ANALYSIS_ENABLED',flag);
+ for(const role of ['BULL','BEAR','JUDGE'])vi.stubEnv('AI_MODEL_'+role,'openrouter/free');
+}
+function presetResponse(role:string,model?:string){
+ return Response.json({model,choices:[{finish_reason:'stop',message:{content:JSON.stringify({thesis:'Test fixture thesis.',claims:[{text:'Test fixture claim.',evidenceIds:['E1']}],limitations:['Test only.'],confidence:10,...(role==='judge'?{verdict:'mixed'}:{})})}}]});
+}
+it.each(['false','TRUE','1',''])('does not opt production into the preset for flag %s',async flag=>{
+ productionPreset(flag);
+ const transport=vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
+  expect(body.model).toBe('openrouter/free');
+  expect(body.reasoning).toEqual({effort:'low',exclude:true});
+  expect(JSON.parse(body.messages[1].content).computedPriceFacts).toBeUndefined();
+  return presetResponse(role);
+ });
+ vi.stubGlobal('fetch',transport);
+ expect((await debate(market)).models).toEqual({bull:'openrouter/free',bear:'openrouter/free',judge:'openrouter/free'});
+ expect(transport).toHaveBeenCalledTimes(3);
+});
+it('enables the production preset with three independent free calls',async()=>{
+ productionPreset();
+ const calls:string[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
+  calls.push(role);
+  expect(body.model).toBe(fastModel);
+  expect(body.models).toBeUndefined();
+  expect(body.reasoning).toEqual({enabled:false,exclude:true});
+  expect(body.provider.require_parameters).toBe(true);
+  expect(body.response_format.json_schema.schema.properties.claims.items.properties.evidenceIds.items.enum).toEqual(['E1','E2','E3','E4']);
+  const input=JSON.parse(body.messages[1].content);
+  expect(input.computedPriceFacts.relations.mean).toBe('above');
+  if(role==='judge')expect(input.debates).toHaveProperty('bull');
+  else expect(input.debates).toBeNull();
+  return presetResponse(role,fastModel);
+ }));
+ expect((await debate(market)).models).toEqual({bull:fastModel,bear:fastModel,judge:fastModel});
+ expect(calls).toEqual(['bull','bear','judge']);
+});
+it.each([
+ ['AI_BASE_URL','https://api.openai.com/v1'],
+ ['AI_BASE_URL','http://openrouter.ai/api/v1'],
+ ['AI_BASE_URL','https://openrouter.ai/api/v1/other'],
+ ['AI_MODEL_BULL','paid/model'],
+ ['AI_MODEL_BEAR','paid/model'],
+ ['AI_MODEL_JUDGE','paid/model'],
+])('rejects incompatible preset configuration %s before requests',async(key,value)=>{
+ productionPreset();
+ vi.stubEnv(key,value);
+ const transport=vi.fn();
+ vi.stubGlobal('fetch',transport);
+ await expect(debate(market)).rejects.toThrow('SETUP: Fast analysis');
+ expect(transport).not.toHaveBeenCalled();
+});
+it.each(['bear','judge'].flatMap(role=>[undefined,'paid/model'].map(model=>({role,model}))))('rejects unverified production model for $role ($model)',async({role:target,model})=>{
+ productionPreset();
+ const calls:string[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
+  calls.push(role);
+  return presetResponse(role,role===target?model:fastModel);
+ }));
+ await expect(debate(market)).rejects.toThrow('unverified '+(target==='bear'?'Bear':'Judge')+' model');
+ expect(calls).toEqual(target==='bear'?['bull','bear']:['bull','bear','judge']);
 });

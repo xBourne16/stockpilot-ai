@@ -70,3 +70,9 @@ Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_UR
 - MSFT live report completed in 19.2 s (Bull 5.342 s, Bear 11.541 s, Judge 7.153 s; all HTTP 200, first attempt). Citation checks passed, but Bull incorrectly stated that 463.73 was above both the 259-session average 446.33 and the initial close 472.48. Judge stated the relations correctly. This demonstrates that valid citations are not sufficient to establish factual correctness.
 - Extend the existing narrow English-language guard to recognize explicit coordinated current-close price comparisons, numeric reference labels, arbitrary session counts and mixed comparison directions. Test the observed Bull sentence, correct comparisons, hypothetical/disjunctive statements and unrelated clauses. Prompt now asks for separate price comparisons. Use the existing bounded corrective retry; do not rewrite AI outputs or relax citation validation.
 - No model, provider, timing, quota or production changes. This guard remains deliberately narrow: it is not a comprehensive numerical or semantic verifier. Review live report quality before production release; retries may increase latency.
+
+### Opt-in production fast analysis preparation (2026-12-29)
+
+- Add a Vercel Production-only `AI_FAST_ANALYSIS_ENABLED=true` preset; unset or other values preserve legacy behavior.
+- Require the exact OpenRouter HTTPS endpoint and supported free model identifiers before enabling the preset. Preserve parallel Bull/Bear, dependent Judge, bounded validation retries, citation constraints, narrow numerical consistency checks and verified free-model provenance.
+- Keep Preview behavior, access and visitor quotas, persistence, report integrity, and contracts unchanged. Production activation is a separate release step; no live latency or quality guarantee is implied.

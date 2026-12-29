@@ -9,23 +9,22 @@ export const opinionSchema=z.object({thesis:z.string().min(10).max(2500),claims:
 export function validateCitations(opinion:z.infer<typeof opinionSchema>,evidence:Evidence[]) {
  const ids=new Set(evidence.map(e=>e.id));if(opinion.claims.some(c=>c.evidenceIds.some(id=>!ids.has(id)))) throw new Error('Agent cited an unknown evidence ID');return opinion;
 }
-async function requestAgent(role:'bull'|'bear'|'judge', model:string, evidence:Evidence[], debates?:unknown, signal?:AbortSignal, facts?:ReturnType<typeof priceFacts>, fallbackModels?:readonly string[]) {
+async function requestAgent(role:'bull'|'bear'|'judge', model:string, evidence:Evidence[], debates?:unknown, signal?:AbortSignal, facts?:ReturnType<typeof priceFacts>, fallbackModels?:readonly string[], productionFast=false) {
  const base=process.env.AI_BASE_URL||'https://api.openai.com/v1'; const url=new URL(base+'/chat/completions');if(url.protocol!=='https:'&&process.env.NODE_ENV==='production') throw new Error('AI endpoint requires HTTPS');
  const schema=role==='judge'?opinionSchema.extend({verdict:z.enum(['bullish','bearish','mixed','insufficient-evidence'])}):opinionSchema;
- // Constrain citations at generation time in the existing preview trial.
+ // Constrain citations in the preview trial and opt-in production preset.
  // Keep the original local schema and independent citation check authoritative.
  const allowedEvidenceIds=evidence.map(item=>item.id);
  const providerSchema=facts?schema.extend({claims:z.array(opinionSchema.shape.claims.element.extend({evidenceIds:z.array(z.enum(allowedEvidenceIds)).min(1).max(6)})).min(1).max(6)}):schema;
  const outputSchema=z.toJSONSchema(providerSchema);
  const openRouter=url.hostname==='openrouter.ai';
- // Experimental only: the fixed free NVIDIA endpoint supports optional reasoning.
- // Bull participates only in the opted-in dynamic-router preview experiment.
- // Preserve production and explicit Bull model settings.
- const previewFastAgent=openRouter&&process.env.VERCEL_ENV==='preview'&&(role==='judge'||role==='bear'||(role==='bull'&&!!fallbackModels))&&model===FREE_NVIDIA_MODEL;
+ // Preserve legacy behavior unless the preview trial or production preset is active.
+ const fastAgent=openRouter&&(productionFast||(process.env.VERCEL_ENV==='preview'&&(role==='judge'||role==='bear'||(role==='bull'&&!!fallbackModels))))&&model===FREE_NVIDIA_MODEL;
  let feedback='';
  for(let attempt=0;attempt<2;attempt++){
  const attemptStart=performance.now();
- const fast=previewFastAgent&&attempt===0;
+ const fast=fastAgent&&attempt===0;
+ const reasoningMode=openRouter?(fast?(productionFast?'disabled-production':'disabled-preview'):'low'):undefined;
  // Liquid requires reasoning. Only use the ordered free fallback list on a
  // previously authorized low-reasoning validation/parameter retry.
  const retryModels=fast?undefined:fallbackModels;
@@ -36,17 +35,17 @@ async function requestAgent(role:'bull'|'bear'|'judge', model:string, evidence:E
   throw new Error(timedOut?'AI provider timed out for '+role+'. No completed report was saved.':'AI provider connection failed for '+role+'. No completed report was saved.',{cause:e});
  }
  if(!res.ok){
-  console.info(JSON.stringify({event:'ai_provider_response',role,attempt:attempt+1,durationMs:Math.round(performance.now()-attemptStart),status:res.status,requestedModel:model,fallbackEnabled:!!retryModels,reasoningMode:openRouter?(fast?'disabled-preview':'low'):undefined}));
+  console.info(JSON.stringify({event:'ai_provider_response',role,attempt:attempt+1,durationMs:Math.round(performance.now()-attemptStart),status:res.status,requestedModel:model,fallbackEnabled:!!retryModels,reasoningMode}));
   if(fast&&(res.status===400||res.status===422)){feedback='Return a complete evidence-grounded response satisfying every constraint.';continue;}
-  if(openRouter&&process.env.VERCEL_ENV==='preview'&&res.status===429)throw new Error('AI provider rate limit (429). Wait before retrying; the free model or account quota may be exhausted. No completed report was saved.');
+  if(openRouter&&(productionFast||process.env.VERCEL_ENV==='preview')&&res.status===429)throw new Error('AI provider rate limit (429). Wait before retrying; the free model or account quota may be exhausted. No completed report was saved.');
   throw new Error(`AI provider failed (${res.status}). No completed report was saved.`);
  }
  let data;try{data=await res.json();}catch{throw new Error('AI provider returned invalid response JSON for '+role+'.');}
  const usage=data?.usage;
  const tokenCount=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:undefined;
  const resolvedModel=typeof data?.model==='string'&&/^[a-zA-Z0-9_./:~@-]{1,160}$/.test(data.model)?data.model:undefined;
- console.info(JSON.stringify({event:'ai_provider_response',role,attempt:attempt+1,durationMs:Math.round(performance.now()-attemptStart),status:res.status,requestedModel:model,fallbackEnabled:!!retryModels,reasoningMode:openRouter?(fast?'disabled-preview':'low'):undefined,resolvedModel,usedFallback:retryModels&&resolvedModel?resolvedModel!==model:undefined,promptTokens:tokenCount(usage?.prompt_tokens),completionTokens:tokenCount(usage?.completion_tokens),reasoningTokens:tokenCount(usage?.completion_tokens_details?.reasoning_tokens)}));
- if(fallbackModels&&(!resolvedModel||!(retryModels??[model]).includes(resolvedModel)))throw new Error('AI provider returned an unverified Bull model. No completed report was saved.');
+ console.info(JSON.stringify({event:'ai_provider_response',role,attempt:attempt+1,durationMs:Math.round(performance.now()-attemptStart),status:res.status,requestedModel:model,fallbackEnabled:!!retryModels,reasoningMode,resolvedModel,usedFallback:retryModels&&resolvedModel?resolvedModel!==model:undefined,promptTokens:tokenCount(usage?.prompt_tokens),completionTokens:tokenCount(usage?.completion_tokens),reasoningTokens:tokenCount(usage?.completion_tokens_details?.reasoning_tokens)}));
+ if((fallbackModels||productionFast)&&(!resolvedModel||!(retryModels??[model]).includes(resolvedModel)))throw new Error('AI provider returned an unverified '+(role==='bull'?'Bull':role==='bear'?'Bear':'Judge')+' model. No completed report was saved.');
  const choice=data?.choices?.[0];
  if(choice?.finish_reason!=='stop'||typeof choice.message?.content!=='string'||!choice.message.content.trim()) {
   const reason=['length','content_filter','error','stop'].includes(choice?.finish_reason)?choice.finish_reason:'unknown';
@@ -82,13 +81,13 @@ async function requestAgent(role:'bull'|'bear'|'judge', model:string, evidence:E
    throw new Error('AI output '+role+': evidence quality check failed. No completed report was saved.');
   }
  }
- return {opinion:result.data,model:openRouter&&process.env.VERCEL_ENV==='preview'?(resolvedModel??model):model};
+ return {opinion:result.data,model:openRouter&&(productionFast||process.env.VERCEL_ENV==='preview')?(resolvedModel??model):model};
  }
  throw new Error('AI output '+role+': no valid response');
 }
-async function agent(role:'bull'|'bear'|'judge', model:string, evidence:Evidence[], debates?:unknown, signal?:AbortSignal, facts?:ReturnType<typeof priceFacts>, fallbackModels?:readonly string[]) {
+async function agent(role:'bull'|'bear'|'judge', model:string, evidence:Evidence[], debates?:unknown, signal?:AbortSignal, facts?:ReturnType<typeof priceFacts>, fallbackModels?:readonly string[], productionFast=false) {
  const started=performance.now();let outcome:'completed'|'failed'='failed';
- try{const result=await requestAgent(role,model,evidence,debates,signal,facts,fallbackModels);outcome='completed';return result;}
+ try{const result=await requestAgent(role,model,evidence,debates,signal,facts,fallbackModels,productionFast);outcome='completed';return result;}
  finally{console.info(JSON.stringify({event:'ai_agent_timing',role,outcome,durationMs:Math.round(performance.now()-started)}));}
 }
 export async function debate(market:Market,token?:TokenRecord):Promise<Report> {
@@ -98,20 +97,28 @@ export async function debate(market:Market,token?:TokenRecord):Promise<Report> {
  // Pin the dynamic free routers while preserving explicit model choices.
  // All three independent requests can now use the same model.
  const previewTrial=process.env.VERCEL_ENV==='preview'&&models.judge===FREE_NVIDIA_MODEL&&new URL(process.env.AI_BASE_URL||'https://api.openai.com/v1').hostname==='openrouter.ai';
- const bullFallback=previewTrial&&models.bull==='openrouter/free'?[FREE_NVIDIA_MODEL,FREE_LIQUID_MODEL]:undefined;
+ const productionFast=process.env.VERCEL_ENV==='production'&&process.env.AI_FAST_ANALYSIS_ENABLED==='true';
+ if(productionFast){
+  // Require the known HTTPS API endpoint and allowlisted free models before any request.
+  if(process.env.AI_BASE_URL!=='https://openrouter.ai/api/v1'||Object.values(models).some(model=>model!=='openrouter/free'&&model!==FREE_NVIDIA_MODEL)){
+   throw new Error('SETUP: Fast analysis requires the OpenRouter HTTPS API and supported free model identifiers.');
+  }
+ }
+ const bullFallback=(productionFast||(previewTrial&&models.bull==='openrouter/free'))?[FREE_NVIDIA_MODEL,FREE_LIQUID_MODEL]:undefined;
+ if(productionFast)models.bull=models.bear=models.judge=FREE_NVIDIA_MODEL;
  if(previewTrial){
   if(models.bear==='openrouter/free')models.bear=FREE_NVIDIA_MODEL;
   if(models.bull==='openrouter/free')models.bull=FREE_NVIDIA_MODEL;
  }
- const facts=previewTrial?priceFacts(market):undefined;
+ const facts=(previewTrial||productionFast)?priceFacts(market):undefined;
  const evidence=evidenceFor(market);
  if(token) evidence.push({id:'E5',title:'Coinbase token reference record',value:JSON.stringify(token),sourceUrl:'https://api.coinbase.com/v1/tokenized-stocks',asOf:new Date().toISOString()});
  const signal=AbortSignal.timeout(170000);
- const results=await Promise.allSettled([agent('bull',models.bull,evidence,undefined,signal,facts,bullFallback),agent('bear',models.bear,evidence,undefined,signal,facts)]);
+ const results=await Promise.allSettled([agent('bull',models.bull,evidence,undefined,signal,facts,bullFallback,productionFast),agent('bear',models.bear,evidence,undefined,signal,facts,undefined,productionFast)]);
  for(const result of results)if(result.status==='rejected')throw result.reason;
  const [bullResult,bearResult]=results.map(result=>(result as PromiseFulfilledResult<Awaited<ReturnType<typeof agent>>>).value);
  const bull=bullResult.opinion,bear=bearResult.opinion;
- const judgeResult=await agent('judge',models.judge,evidence,{bull,bear},signal,facts);
+ const judgeResult=await agent('judge',models.judge,evidence,{bull,bear},signal,facts,undefined,productionFast);
  const judge=judgeResult.opinion as Report['judge'];
  const servedModels={bull:bullResult.model,bear:bearResult.model,judge:judgeResult.model};
  return {version:1,id:randomUUID(),symbol:market.symbol,createdAt:new Date().toISOString(),scope:token?'Underlying equity price evidence plus token reference metadata. NAV is not an executable token price.':'Traditional equity price-and-volume research. No fundamental or news research.',models:servedModels,evidence,market,bull,bear,judge,...(token?{token}:{})};
