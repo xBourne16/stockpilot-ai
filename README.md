@@ -6,7 +6,7 @@ An equity research terminal with separate Bull, Bear, and Judge AI calls, eviden
 
 ## Competition release — 5 December 2026
 
-[Live demo](https://stockpilot-ai-ewc9.onrender.com/) · [Verified release and deployment notes](docs/FINAL-RELEASE.md) · [English video script](docs/DEMO-SCRIPT-EN.md)
+[Live Vercel application](https://stockpilot-ai-dusky.vercel.app/) · [Verified release and deployment notes](docs/FINAL-RELEASE.md) · [English video script](docs/DEMO-SCRIPT-EN.md)
 
 - Auto-loading equity history with dated PostgreSQL fallback snapshots; no invented prices.
 - Opt-in visitor AI access: two attempts per session and six shared attempts per UTC day, enforced atomically in PostgreSQL.
@@ -25,6 +25,11 @@ Both receipts and registry state were independently read on 4 December. The cont
 The live application's market/catalog endpoints and paper buy/sell/backtest flows were verified. The new visitor access and automatic-load release requires the Render migration/deployment steps in the release notes; do not infer rollout from this README alone. The owner has tested real report registration. A fresh live three-agent generation remains a post-rollout check.
 
 See [verification notes](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md), [deployment](docs/DEPLOYMENT.md), and [competition preparation](docs/COMPETITION.md).
+
+## Post-submission development — 27 December 2026
+
+- **AI Track Record** (v1.1): evaluate recorded Judge directional verdicts over 5 or 20 subsequent observed sessions using matching adjusted equity history. Includes an outcome ledger, report hashes and JSON export; no invented performance metrics.
+- Read [the changelog](docs/CHANGELOG.md) for the methodology and limitations. Deployment status must be confirmed separately.
 
 ## Run locally
 
