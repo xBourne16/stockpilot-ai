@@ -90,9 +90,9 @@ it.each([
     modes.push(body.reasoning);
     expect(JSON.parse(body.messages[1].content).debates).toHaveProperty('bear');
     if(reject&&modes.length===1)return new Response('{}',{status:400});
-   }else expect(body.reasoning).toEqual({effort:'low',exclude:true});
+   }else expect(body.reasoning).toEqual(fast&&body.response_format.json_schema.name==='stockpilot_bull'?{enabled:false,exclude:true}:{effort:'low',exclude:true});
    const output={thesis:'Test transport thesis.',claims:[{text:'Test-only claim.',evidenceIds:['E1']}],limitations:['Test only'],confidence:10,...(judge?{verdict:'insufficient-evidence'}:{})};
-   return Response.json({model:body.models?.[0]??'test/resolved-model',usage:{prompt_tokens:200,completion_tokens:100,completion_tokens_details:{reasoning_tokens:20}},choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
+   return Response.json({model:body.response_format.json_schema.name==='stockpilot_bull'&&fast?body.model:'test/resolved-model',usage:{prompt_tokens:200,completion_tokens:100,completion_tokens_details:{reasoning_tokens:20}},choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
   }));
   const report=await debate(market);
   expect(report.judge.verdict).toBe('insufficient-evidence');
@@ -125,10 +125,10 @@ it.each([
   expect(body.response_format.json_schema.strict).toBe(true);
   if(role==='bull'){
    if(environment==='preview'&&judge==='nvidia/nemotron-3.5-super-vl:free'){
-    expect(body.models).toEqual(['liquid/lfm-3-1.7b:free','nvidia/nemotron-3.5-super-vl:free']);
-    expect(body.model).toBeUndefined();
+    expect(body.model).toBe('nvidia/nemotron-3.5-super-vl:free');
+    expect(body.models).toBeUndefined();
    }else{expect(body.model).toBe('openrouter/free');expect(body.models).toBeUndefined();}
-   expect(body.reasoning).toEqual({effort:'low',exclude:true});
+   expect(body.reasoning).toEqual(environment==='preview'&&judge==='nvidia/nemotron-3.5-super-vl:free'?{enabled:false,exclude:true}:{effort:'low',exclude:true});
   }
   if(role==='bear'){
    bearAttempts++;
@@ -147,7 +147,7 @@ it.each([
  }));
  const report=await debate(market);
  expect(report.models.bear).toBe(expectedBear);
- expect(report.models.bull).toBe(environment==='preview'&&judge==='nvidia/nemotron-3.5-super-vl:free'?'liquid/lfm-3-1.7b:free':'openrouter/free');
+ expect(report.models.bull).toBe(environment==='preview'&&judge==='nvidia/nemotron-3.5-super-vl:free'?'nvidia/nemotron-3.5-super-vl:free':'openrouter/free');
  expect(report.models.judge).toBe(judge);
  expect(bearAttempts).toBe(reject?2:1);
  expect(calls.at(-1)).toBe('judge');
@@ -188,7 +188,7 @@ it.each([false,true])('retries a factual contradiction and never saves persisten
  expect(bearAttempts).toBe(2);
 });
 
-it.each(['primary','fallback','429','missing','unexpected','invalid-fallback'] as const)('uses bounded free Bull routing and records only verified output (%s)',async(mode)=>{
+it.each(['primary','fallback','retry-nvidia','429','retry-429','missing','unexpected','invalid-fallback','persistent-fact','parameter-retry'] as const)('uses direct fast Bull and bounded free validation retry (%s)',async(mode)=>{
  vi.stubEnv('AI_API_KEY','test-only');
  vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
  vi.stubEnv('VERCEL_ENV','preview');
@@ -198,31 +198,62 @@ it.each(['primary','fallback','429','missing','unexpected','invalid-fallback'] a
  const liquid='liquid/lfm-3-1.7b:free',nvidia='nvidia/nemotron-3.5-super-vl:free';
  const calls:string[]=[];
  const logs=vi.spyOn(console,'info').mockImplementation(()=>{});
+ const needsRetry=['fallback','retry-nvidia','retry-429','invalid-fallback','persistent-fact','parameter-retry'].includes(mode);
+ let bullAttempts=0;
  try{
   vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
    const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
    calls.push(role);
    if(role==='bull'){
-    expect(body.models).toEqual([liquid,nvidia]);
-    expect(body.model).toBeUndefined();
+    bullAttempts++;
     expect(body.provider.require_parameters).toBe(true);
-    expect(body.reasoning).toEqual({effort:'low',exclude:true});
-    if(mode==='429')return Response.json({error:{message:'Account quota exhausted'}},{status:429,headers:{'Retry-After':'60'}});
+    if(bullAttempts===1){
+     expect(body.model).toBe(nvidia);
+     expect(body.models).toBeUndefined();
+     expect(body.reasoning).toEqual({enabled:false,exclude:true});
+     if(mode==='429')return Response.json({error:{message:'Account quota exhausted'}},{status:429,headers:{'Retry-After':'60'}});
+     if(mode==='parameter-retry')return new Response('{}',{status:400});
+    }else{
+     expect(body.models).toEqual([nvidia,liquid]);
+     expect(body.model).toBeUndefined();
+     expect(body.reasoning).toEqual({effort:'low',exclude:true});
+     if(mode==='retry-429')return new Response('{}',{status:429});
+    }
    }else expect(body.models).toBeUndefined();
-   const model=role!=='bull'?nvidia:mode==='primary'?liquid:mode==='missing'?undefined:mode==='unexpected'?'paid/model':nvidia;
-   const output={thesis:'Test fixture thesis.',claims:[{text:'Test fixture claim.',evidenceIds:[role==='bull'&&mode==='invalid-fallback'?'BAD':'E1']}],limitations:['Test fixture only.'],confidence:10,...(role==='judge'?{verdict:'mixed'}:{})};
+   const model=role!=='bull'?nvidia:mode==='missing'?undefined:mode==='unexpected'?'paid/model':bullAttempts===2&&['fallback','invalid-fallback'].includes(mode)?liquid:nvidia;
+   const contradiction=role==='bull'&&needsRetry&&(bullAttempts===1||mode==='persistent-fact');
+   const output={thesis:contradiction?'The price sits below the 10.50 mean close.':'The latest close is above the 10.50 mean close.',claims:[{text:'Test fixture claim.',evidenceIds:[role==='bull'&&bullAttempts===2&&mode==='invalid-fallback'?'BAD':'E1']}],limitations:['Test fixture only.'],confidence:10,...(role==='judge'?{verdict:'mixed'}:{})};
    return Response.json({model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
   }));
-  if(mode==='primary'||mode==='fallback'){
+  if(['primary','fallback','retry-nvidia','parameter-retry'].includes(mode)){
    const report=await debate(market);
-   expect(report.models.bull).toBe(mode==='primary'?liquid:nvidia);
+   expect(report.models.bull).toBe(mode==='fallback'?liquid:nvidia);
    expect(report.models.bear).toBe(nvidia);
    expect(report.models.judge).toBe(nvidia);
-   expect(calls).toEqual(['bull','bear','judge']);
-   expect(logs.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual(expect.objectContaining({event:'ai_provider_response',role:'bull',requestedModel:liquid,resolvedModel:report.models.bull,usedFallback:mode==='fallback'}));
+   expect(calls).toEqual(['bull','bear',...(needsRetry?['bull']:[]),'judge']);
+   expect(logs.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual(expect.objectContaining({event:'ai_provider_response',role:'bull',requestedModel:nvidia,resolvedModel:report.models.bull,reasoningMode:needsRetry?'low':'disabled-preview',fallbackEnabled:needsRetry,...(needsRetry?{usedFallback:mode==='fallback'}:{})}));
   }else{
-   await expect(debate(market)).rejects.toThrow(mode==='429'?'rate limit (429)':mode==='invalid-fallback'?'unknown evidence ID':'unverified fallback model');
-   expect(calls).toEqual(['bull','bear']);
+   await expect(debate(market)).rejects.toThrow(mode.includes('429')?'rate limit (429)':mode==='invalid-fallback'?'unknown evidence ID':mode==='persistent-fact'?'evidence quality check failed':'unverified Bull model');
+   expect(calls).toEqual(['bull','bear',...(needsRetry?['bull']:[])]);
   }
  }finally{logs.mockRestore();}
+});
+
+it('preserves explicit non-router Bull configuration in preview',async()=>{
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV','preview');
+ vi.stubEnv('AI_MODEL_BULL','liquid/lfm-3-1.7b:free');
+ vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
+ vi.stubEnv('AI_MODEL_JUDGE','nvidia/nemotron-3.5-super-vl:free');
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
+  if(role==='bull'){
+   expect(body.model).toBe('liquid/lfm-3-1.7b:free');
+   expect(body.models).toBeUndefined();
+   expect(body.reasoning).toEqual({effort:'low',exclude:true});
+  }
+  return Response.json({model:body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify({thesis:'Test fixture thesis.',claims:[{text:'Test fixture claim.',evidenceIds:['E1']}],limitations:['Test fixture only.'],confidence:10,...(role==='judge'?{verdict:'mixed'}:{})})}}]});
+ }));
+ expect((await debate(market)).models.bull).toBe('liquid/lfm-3-1.7b:free');
 });
