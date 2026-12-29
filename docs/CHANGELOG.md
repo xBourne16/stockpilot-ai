@@ -57,3 +57,10 @@ Vercel preview analysis requests use the exact server-provided `VERCEL_BRANCH_UR
 - For the existing dynamic-Bull NVIDIA-Judge Preview trial, send Bull directly to the free NVIDIA model with optional reasoning disabled on its first attempt. Liquid requires reasoning, so the free ordered fallback list (NVIDIA then Liquid) is used only during the existing bounded low-effort validation/parameter retry. Terminal HTTP 429 never triggers an app-level retry. Explicit Bull configuration and production requests remain unchanged.
 - The three roles still have separate requests, prompts and validated outputs; Bull and Bear stay parallel and Judge receives both. All may now share one model family, reducing diversity. Model identity is checked against the actual permitted request models. Existing citations, consistency guards, quotas and report integrity remain unchanged.
 - Live latency and analytical quality need fresh validation; the faster configuration may still be rate limited or need retries. No paid model or production deployment is introduced.
+
+### Preview-only citation-constrained regeneration (2026-12-29)
+
+- Fast Bull returned in 6.993 s but cited an unknown evidence ID; Bear completed in 4.700 s. Judge was not called and no report was saved.
+- In the existing preview trial, constrain the provider response schema to the exact evidence IDs supplied with each request (including the token reference when present), and explicitly list them in the prompt. Independent local citation validation remains mandatory.
+- If the first answer still cites an unknown ID, retry only that role with corrective feedback and the existing low-effort settings. The existing two-attempt total limit is unchanged. Reject persistent invalid IDs without rewriting citations or saving partial output. Log role and attempt only, never model-generated invalid IDs.
+- All other checks, explicit model configuration, free-only trial routing, terminal 429 behavior, report structure/hash and production behavior remain unchanged. Live performance and quality require verification.

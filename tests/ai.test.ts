@@ -257,3 +257,77 @@ it('preserves explicit non-router Bull configuration in preview',async()=>{
  }));
  expect((await debate(market)).models.bull).toBe('liquid/lfm-3-1.7b:free');
 });
+
+it.each([
+ {role:'bull',persistent:false,token:false},
+ {role:'bull',persistent:true,token:false},
+ {role:'bear',persistent:false,token:false},
+ {role:'judge',persistent:false,token:false},
+ {role:'judge',persistent:true,token:false},
+ {role:'bull',persistent:false,token:true},
+])('constrains evidence IDs and retries only the rejected preview agent ($role, persistent=$persistent, token=$token)',async({role:target,persistent,token})=>{
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV','preview');
+ vi.stubEnv('AI_MODEL_BULL','openrouter/free');
+ vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
+ vi.stubEnv('AI_MODEL_JUDGE','nvidia/nemotron-3.5-super-vl:free');
+ const calls:Record<string,number>={};
+ const errors=vi.spyOn(console,'error').mockImplementation(()=>{});
+ try{
+  vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+   const body=JSON.parse(init.body),role=body.response_format.json_schema.name.replace('stockpilot_','');
+   calls[role]=(calls[role]??0)+1;
+   const allowed=token?['E1','E2','E3','E4','E5']:['E1','E2','E3','E4'];
+   const citationSchema=body.response_format.json_schema.schema.properties.claims.items.properties.evidenceIds;
+   expect(citationSchema.items.enum).toEqual(allowed);
+   expect(citationSchema.minItems).toBe(1);
+   expect(citationSchema.maxItems).toBe(6);
+   expect(body.messages[0].content).toContain('complete allowed evidence IDs are '+allowed.join(', '));
+   if(role===target&&calls[role]===2){
+    expect(body.reasoning).toEqual({effort:'low',exclude:true});
+    expect(body.messages[0].content).toContain('Previous response cited an unknown evidence ID');
+    expect(body.messages[0].content).not.toContain('PRIVATE_INVENTED');
+   }
+   if(role==='judge'){
+    const debates=JSON.parse(body.messages[1].content).debates;
+    expect(debates.bull.claims[0].evidenceIds).not.toContain('PRIVATE_INVENTED');
+    expect(debates.bear.claims[0].evidenceIds).not.toContain('PRIVATE_INVENTED');
+   }
+   const invalid=role===target&&(calls[role]===1||persistent);
+   const content={thesis:'Test fixture thesis.',claims:[{text:'Test fixture claim.',evidenceIds:[invalid?'PRIVATE_INVENTED':token?'E5':'E1']}],limitations:['Test only.'],confidence:10,...(role==='judge'?{verdict:'mixed'}:{})};
+   return Response.json({model:body.models?.[0]??body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(content)}}]});
+  }));
+  const record=token?{contract_address:'0x0000000000000000000000000000000000000001',symbol:'TESTc',name:'Fixture only'}:undefined;
+  if(persistent){
+   await expect(debate(market,record)).rejects.toThrow('unknown evidence ID');
+   if(target!=='judge')expect(calls.judge).toBeUndefined();
+  }else{
+   const report=await debate(market,record);
+   expect(report[target as 'bull'|'bear'|'judge'].claims[0].evidenceIds).toEqual([token?'E5':'E1']);
+   expect(calls.judge).toBe(target==='judge'?2:1);
+  }
+  expect(calls[target]).toBe(2);
+  if(target!=='bull')expect(calls.bull).toBe(1);
+  if(target!=='bear')expect(calls.bear).toBe(1);
+  expect(errors.mock.calls.map(c=>JSON.parse(String(c[0])))).toContainEqual({event:'ai_citations_rejected',role:target,attempt:1});
+  expect(JSON.stringify(errors.mock.calls)).not.toContain('PRIVATE_INVENTED');
+ }finally{errors.mockRestore();}
+});
+
+it('keeps production citation rejection and schema unchanged',async()=>{
+ vi.stubEnv('AI_API_KEY','test-only');
+ vi.stubEnv('AI_BASE_URL','https://openrouter.ai/api/v1');
+ vi.stubEnv('VERCEL_ENV','production');
+ vi.stubEnv('AI_MODEL_BULL','openrouter/free');
+ vi.stubEnv('AI_MODEL_BEAR','openrouter/free');
+ vi.stubEnv('AI_MODEL_JUDGE','nvidia/nemotron-3.5-super-vl:free');
+ const transport=vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body);
+  expect(body.response_format.json_schema.schema.properties.claims.items.properties.evidenceIds.items.enum).toBeUndefined();
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({thesis:'Test fixture thesis.',claims:[{text:'Test fixture claim.',evidenceIds:['INVALID']}],limitations:['Test only.'],confidence:10})}}]});
+ });
+ vi.stubGlobal('fetch',transport);
+ await expect(debate(market)).rejects.toThrow('unknown evidence ID');
+ expect(transport).toHaveBeenCalledTimes(2);
+});
